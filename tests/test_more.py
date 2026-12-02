@@ -2359,3 +2359,17 @@ def test_swap_takes_an_element_by_its_region_number_and_strict_gives_an_exit_cod
     assert bad.returncode != 0 and "no element 999" in bad.stderr
     none = run("swap", str(tmp_path / "s.png"), str(tmp_path / "o3.png"))
     assert none.returncode != 0 and "--region" in none.stderr                                       # the error names both ways, it does not tell the person to tune a number
+
+
+def test_swap_heal_stays_fast_on_a_huge_hole(monkeypatch):
+    import pixelcut
+    seen = []
+    real = pixelcut.cv2.inpaint
+    monkeypatch.setattr(pixelcut.cv2, "inpaint", lambda im, m, r, f: seen.append((int(m.sum()), r)) or real(im, m, 2, f))
+    rgb = np.zeros((480, 600, 3), np.uint8)
+    for side in (100, 150, 350):
+        hole = np.zeros((480, 600), bool)
+        hole[10:10 + side, 10:10 + side] = True
+        pixelcut.swap_heal(rgb, hole)
+    assert [r for _, r in seen[:2]] == [18, 27]                  # small holes keep their radius
+    assert seen[2][0] * seen[2][1] ** 2 <= pixelcut.HEAL_WORK

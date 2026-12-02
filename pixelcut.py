@@ -33,7 +33,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 
-__version__ = "1.9.13"
+__version__ = "1.9.14"
 PART_NAME = re.compile(r"part_(0|[1-9]\d*)\.png")                  # exactly the names split writes: no leading zeros
 LOSSLESS = (".png", ".tif", ".tiff")
 
@@ -1016,13 +1016,17 @@ def swap_shape_alpha(shape, w, h, size):
     return cv2.resize(mask, (w, h), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
 
 
+HEAL_WORK = 2e7                                                # upper bound for hole pixels x radius^2 (a few seconds); holes up to ~24,000 px are not affected
+
+
 def swap_heal(rgb, hole, apply=None, hard=False):
     """Close `hole` (bool mask) from its surroundings. Structure-aware (Telea): a hair line or outline next to the hole continues
     into it instead of being smeared, smooth skin stays smooth. The radius follows the size of the hole.
     hard=True (a drawing with flat colour areas): every hole pixel takes the colour of the nearest surrounding pixel, so an edge between two
     flat areas stays an edge instead of becoming a blurred gradient."""
     hole_u = hole.astype(np.uint8)
-    radius = max(2, int(round(hole.sum() ** .5 * .18)))
+    n = int(hole.sum())
+    radius = max(2, min(int(round(n ** .5 * .18)), int((HEAL_WORK / max(n, 1)) ** .5)))   # Telea costs pixels x radius^2: uncapped, a big hole runs for hours
     bgr = cv2.cvtColor(np.ascontiguousarray(rgb), cv2.COLOR_RGB2BGR)
     fill = cv2.cvtColor(cv2.inpaint(bgr, hole_u, radius, cv2.INPAINT_TELEA), cv2.COLOR_BGR2RGB).astype(np.float32)
     if hard and hole.any() and (~hole).any():
