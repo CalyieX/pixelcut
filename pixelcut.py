@@ -33,7 +33,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 
-__version__ = "1.9.14"
+__version__ = "1.9.15"
 PART_NAME = re.compile(r"part_(0|[1-9]\d*)\.png")                  # exactly the names split writes: no leading zeros
 LOSSLESS = (".png", ".tif", ".tiff")
 
@@ -1019,16 +1019,106 @@ def swap_shape_alpha(shape, w, h, size):
 HEAL_WORK = 2e7                                                # upper bound for hole pixels x radius^2 (a few seconds); holes up to ~24,000 px are not affected
 
 
-def swap_heal(rgb, hole, apply=None, hard=False):
+def swap_flat_fill(rgb, hole):
+    """Fill for drawings: each flat colour around the hole CONTINUES into it, and the border between two colours stays one sharp,
+    antialiased line (no blur, no grey mix). Per colour a harmonic (Laplace) extension says how likely it is at each hole pixel; the most
+    likely one wins on a 4x finer grid. A dull dark line crossing the hole is a wall, so a colour does not jump over a hair strand.
+    Returns the picture (float) with the hole filled, or None when this is not possible (no scipy, nothing around)."""
+    try:
+        from scipy import sparse
+        from scipy.sparse.linalg import spsolve
+    except ImportError:
+        return None
+    ys, xs = np.nonzero(hole)
+    box = (slice(max(ys.min() - 6, 0), ys.max() + 7), slice(max(xs.min() - 6, 0), xs.max() + 7))
+    img, h = rgb[box].astype(np.float64), hole[box]
+    H, W = h.shape
+    lum = img @ np.array([.299, .587, .114])
+    ring = (cv2.dilate(h.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0) & ~h
+    if not ring.any():
+        return None
+    ground = float(np.median(lum[ring]))
+    ring &= lum >= min(110.0, .6 * ground)                          # hair and outlines around the hole are no ground colour
+    if ring.sum() < 8:
+        return None
+    cols = img[ring].astype(np.float32)
+    k = min(5, len(cols))
+    cv2.setRNGSeed(1)
+    _, lab, cen = cv2.kmeans(cols, k, None, (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, .5), 4, cv2.KMEANS_PP_CENTERS)
+    group = list(range(k))
+    for i in range(k):
+        for j in range(i):
+            if np.linalg.norm(cen[i] - cen[j]) < 22:
+                group[i] = group[j]
+                break
+    member = np.array(group)[lab.ravel()]
+    ids = np.unique(member)
+    seeds = np.zeros((H, W, len(ids)))
+    yr, xr = np.nonzero(ring)
+    for n, i in enumerate(ids):
+        seeds[yr[member == i], xr[member == i], n] = 1
+    sat = (img.max(2) - img.min(2)) / np.maximum(img.max(2), 1)
+    dark = (lum < min(110.0, .6 * ground)) & (sat < .55)
+    thick = cv2.morphologyEx(dark.astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8)) > 0
+    dom = h & ~(dark & ~thick)                                     # only a THIN dark line is a wall, never a dark area or a mid-toned element
+    if not dom.any():
+        return None
+
+    def harmonic(known, vals):                                 # Laplace over `dom`; fixed values on `known`, everything else is a wall
+        idx = -np.ones((H, W), int)
+        total = int(dom.sum())
+        idx[dom] = np.arange(total)
+        py, px = np.nonzero(dom)
+        rows, cls, deg, rhs = [], [], np.zeros(total), np.zeros((total, vals.shape[2]))
+        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            ny, nx = py + dy, px + dx
+            i = np.nonzero((ny >= 0) & (ny < H) & (nx >= 0) & (nx < W))[0]
+            ny, nx = ny[i], nx[i]
+            inside = dom[ny, nx]
+            fixed = known[ny, nx] & ~inside
+            rows.append(i[inside])
+            cls.append(idx[ny[inside], nx[inside]])
+            np.add.at(deg, i[inside | fixed], 1)
+            np.add.at(rhs, i[fixed], vals[ny[fixed], nx[fixed]])
+        rows, cls = np.concatenate(rows), np.concatenate(cls)
+        lap = sparse.coo_matrix((-np.ones(len(rows)), (rows, cls)), (total, total)).tocsc() + sparse.diags(deg + 1e-9).tocsc()
+        out = vals.copy()
+        out[dom] = spsolve(lap, rhs).reshape(total, -1)
+        return out
+
+    prob = harmonic(ring, seeds)
+    colour = np.stack([harmonic(seeds[:, :, n] > 0, np.where(seeds[:, :, n:n + 1] > 0, img, 0.0)) for n in range(len(ids))], 2)
+    lost = h & (prob.sum(2) < .5)                              # wall pixels and pockets without any seed take their nearest filled neighbour
+    if lost.any():
+        if not (h & ~lost).any():
+            return None
+        _, near = cv2.distanceTransformWithLabels((~(h & ~lost)).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+        for A in (prob, colour):
+            table = np.zeros((int(near.max()) + 1,) + A.shape[2:])
+            table[near[h & ~lost]] = A[h & ~lost]
+            A[lost] = table[near][lost]
+    fine = np.stack([cv2.resize(prob[:, :, n], (W * 4, H * 4), interpolation=cv2.INTER_CUBIC) for n in range(len(ids))], 2).argmax(2)
+    fill = sum(cv2.resize((fine == n).astype(np.float32), (W, H), interpolation=cv2.INTER_AREA)[:, :, None] * colour[:, :, n] for n in range(len(ids)))
+    out = rgb.astype(np.float32).copy()
+    out[box][h] = np.clip(fill[h], 0, 255)
+    return out
+
+
+def swap_heal(rgb, hole, apply=None, hard=False, flat=False):
     """Close `hole` (bool mask) from its surroundings. Structure-aware (Telea): a hair line or outline next to the hole continues
     into it instead of being smeared, smooth skin stays smooth. The radius follows the size of the hole.
     hard=True (a drawing with flat colour areas): every hole pixel takes the colour of the nearest surrounding pixel, so an edge between two
-    flat areas stays an edge instead of becoming a blurred gradient."""
+    flat areas stays an edge instead of becoming a blurred gradient.
+    flat=True: the final drawing of a hard fill (swap_flat_fill); the nearest-colour fill is only what the choice between levels is made on."""
     hole_u = hole.astype(np.uint8)
     n = int(hole.sum())
     radius = max(2, min(int(round(n ** .5 * .18)), int((HEAL_WORK / max(n, 1)) ** .5)))   # Telea costs pixels x radius^2: uncapped, a big hole runs for hours
     bgr = cv2.cvtColor(np.ascontiguousarray(rgb), cv2.COLOR_RGB2BGR)
     fill = cv2.cvtColor(cv2.inpaint(bgr, hole_u, radius, cv2.INPAINT_TELEA), cv2.COLOR_BGR2RGB).astype(np.float32)
+    if flat and hole.any() and (~hole).any():
+        crisp = swap_flat_fill(rgb, hole)
+        if crisp is not None:                                  # antialiased already: written back without the soft rim, which would smear it again
+            return np.where((hole if apply is None else apply & hole)[:, :, None], crisp, rgb.astype(np.float32))
     if hard and hole.any() and (~hole).any():
         _, lab = cv2.distanceTransformWithLabels(hole_u, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
         cols = np.zeros((int(lab.max()) + 1, 3), np.float32)
@@ -1373,18 +1463,27 @@ def swap_remove(rgb, picked, region0, base):
         ring_ = (cv2.dilate(region.astype(np.uint8), np.ones((15, 15), np.uint8)) > 0) & ~(cv2.dilate(region.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)
         dark = lum_ < min(110.0, .6 * float(np.median(lum_[ring_])))                      # "dark" is relative to the surroundings: on a dark ground only what is much darker than it is hair
         grown = lambda m, k: cv2.dilate(m.astype(np.uint8), np.ones((k, k), np.uint8)) > 0
-        base_hole = region | grown(occ, 5) | (cov > 0)
-        # hair next to the hole is no source for the skin below it: it is kept out of the sources (wide), but only the part right at the hole is rewritten
-        out = swap_heal(rgb, base_hole | (dark & grown(region, 15)), apply=region | (grown(occ, 5) & ~dark) | (cov > 0), hard=hard)
-        strand, soft = swap_strand_pixels(rgb, out, occ & ~(cov > 0), picked)
-        out = out * (1 - soft[:, :, None]) + strand * soft[:, :, None]
-        if cov_h is not None:                                  # the cover over the element, translucent as before, now over the surface
-            out = out * (1 - cov[:, :, None]) + cov_h[None, None, :] * cov[:, :, None]
-        out = np.where(keep[:, :, None], rgb.astype(np.float32), out)
+
+        def draw(flat, occ=occ, region=region, cov=cov, cov_h=cov_h, dark=dark):
+            base_hole = region | grown(occ, 5) | (cov > 0)
+            # hair next to the hole is no source for the skin below it: it is kept out of the sources (wide), but only the part right at the hole is rewritten
+            out = swap_heal(rgb, base_hole | (dark & grown(region, 15)), apply=region | (grown(occ, 5) & ~dark) | (cov > 0), hard=hard, flat=flat)
+            strand, soft = swap_strand_pixels(rgb, out, occ & ~(cov > 0), picked)
+            out = out * (1 - soft[:, :, None]) + strand * soft[:, :, None]
+            if cov_h is not None:                                  # the cover over the element, translucent as before, now over the surface
+                out = out * (1 - cov[:, :, None]) + cov_h[None, None, :] * cov[:, :, None]
+            out = np.where(keep[:, :, None], rgb.astype(np.float32), out)
+            return out, strand, soft
+
+        out, strand, soft = draw(False)
         sc = swap_score(rgb, out, region, occ, base)
         if best is None or sc < best[6] - 1e-4:
             best = (out, region, occ | (cov > 0), soft, strand, level, sc, cov, cov_h)
             best_rest = dark & ~region & ~(cov > 0) & ~occ
+            best_draw = draw
+    if best is not None and hard:                              # drawing: the chosen result is drawn again with the crisp fill (the choice itself stays as measured)
+        out, strand, soft = best_draw(True)
+        best = (out,) + best[1:3] + (soft, strand) + best[5:]
     if best is not None:                                       # a dark hair-edge pixel next to the hole keeps its colour: the soft write-back of the fill must not turn it into a grey blotch (done on the chosen result, so the choice between levels is not changed)
         best = (np.where(best_rest[:, :, None], rgb.astype(np.float32), best[0]),) + best[1:]
     return best

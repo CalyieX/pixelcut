@@ -2373,3 +2373,17 @@ def test_swap_heal_stays_fast_on_a_huge_hole(monkeypatch):
         pixelcut.swap_heal(rgb, hole)
     assert [r for _, r in seen[:2]] == [18, 27]                  # small holes keep their radius
     assert seen[2][0] * seen[2][1] ** 2 <= pixelcut.HEAL_WORK
+
+
+def test_swap_flat_fill_continues_two_flat_colours_with_a_sharp_edge():
+    import pixelcut
+    rgb = np.full((60, 60, 3), (250, 245, 240), np.uint8)
+    yy, xx = np.mgrid[0:60, 0:60]
+    rgb[xx > yy] = (225, 160, 160)                                 # two flat areas, one diagonal border
+    truth = rgb.copy()
+    hole = (xx - 30) ** 2 + (yy - 30) ** 2 <= 100
+    rgb[hole] = (220, 30, 50)
+    out = pixelcut.swap_flat_fill(rgb, hole)
+    diff = np.abs(out - truth.astype(float)).max(2)
+    assert diff[hole & (np.abs(xx - yy) > 2)].max() < 8            # clean on both sides, right up to the border
+    assert np.array_equal(out[~hole], rgb[~hole].astype(np.float32))
