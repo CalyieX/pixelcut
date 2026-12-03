@@ -2383,6 +2383,25 @@ def test_swap_verdict_says_when_a_line_under_the_element_is_cut_off():
     assert not any("border" in w for w in why)                                                  # the joint continued: no complaint about it
 
 
+def test_swap_verdict_sees_cut_joints_in_a_wall_full_of_joints():
+    """Regression for the first blind set (03.12.2026): in a brick wall the joints ARE the usual texture, a threshold at the 90th
+    percentile of the surroundings sat above the joints themselves and nothing was reported (found by Spock as surviving mutant)."""
+    import pixelcut
+    rng = np.random.default_rng(3)
+    wall = (np.full((70, 70, 3), 110.0) + rng.normal(0, 2, (70, 70, 1))).clip(0, 255)
+    for y in range(4, 70, 12):
+        wall[y:y + 2, :] = 190                                                                  # bed joints every 12 px
+    for j, y in enumerate(range(4, 70, 12)):
+        for x in range(6 if j % 2 else 0, 70, 12):
+            wall[y:y + 12, x:x + 2] = 190                                                       # head joints, offset row by row
+    picked = np.zeros((70, 70), bool); picked[22:46, 22:46] = True
+    rgb = wall.copy(); rgb[picked] = (150, 80, 200)
+    cut = wall.copy(); cut[picked] = 110
+    f = rgb.astype(np.float32)
+    assert pixelcut.swap_lines_cut(f, cut.astype(np.float32), picked) >= 1                      # the joints stop at the hole
+    assert pixelcut.swap_lines_cut(f, wall.astype(np.float32), picked) == 0                     # the joints go on: nothing to report
+
+
 def test_swap_verdict_ignores_a_line_running_along_the_border():
     import pixelcut
     rng = np.random.default_rng(4)
