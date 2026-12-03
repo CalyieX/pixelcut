@@ -20,12 +20,12 @@ def photos():
     return {k: (v if v.ndim == 3 else np.stack([v] * 3, -1))[..., :3].astype(np.uint8) for k, v in out.items()}
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--seeds", type=int, default=3); ap.add_argument("--json")
+    ap = argparse.ArgumentParser(); ap.add_argument("--seeds", type=int, default=3); ap.add_argument("--json"); ap.add_argument("--first-seed", type=int, default=0, help="erste Ziehung je Foto (neue, blinde Faelle: z. B. 50)")
     a = ap.parse_args(); P = photos(); names = sorted(P); rows = []
     for ni, name in enumerate(names):
         for s in range(a.seeds):
             for shp, r in (("heart", 14), ("circle", 12)):
-                seed = 5000 + ni * 100 + s
+                seed = 5000 + ni * 100 + a.first_seed + s
                 rng = np.random.default_rng(seed); src = P[name]
                 size = int(r * 5); h, w = int(size * .9), size
                 y0 = int(rng.integers(0, max(1, src.shape[0] - h))); x0 = int(rng.integers(0, max(1, src.shape[1] - w)))
