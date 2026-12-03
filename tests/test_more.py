@@ -2361,6 +2361,39 @@ def test_swap_takes_an_element_by_its_region_number_and_strict_gives_an_exit_cod
     assert none.returncode != 0 and "--region" in none.stderr                                       # the error names both ways, it does not tell the person to tune a number
 
 
+def _joint_under_element():
+    """Grey wall with a light joint (3 px wide, vertical) that runs under a purple square: the real-photo bench case 'brick'."""
+    rng = np.random.default_rng(3)
+    rgb = (np.full((70, 70, 3), 110.0) + rng.normal(0, 2, (70, 70, 1))).clip(0, 255)
+    rgb[:, 33:36] = 190                                                                         # the joint, top to bottom
+    picked = np.zeros((70, 70), bool); picked[22:46, 22:46] = True
+    filled = rgb.copy()                                                                         # what a good fill does: the joint goes on through
+    cut = rgb.copy(); cut[22:46, 22:46] = 110                                                   # what the silent failure did: plain wall, the joint stops at the border
+    rgb[picked] = (150, 80, 200)
+    return rgb.astype(np.uint8), filled.astype(np.uint8), cut.astype(np.uint8), picked
+
+
+def test_swap_verdict_says_when_a_line_under_the_element_is_cut_off():
+    import pixelcut
+    rgb, filled, cut, picked = _joint_under_element()
+    word, why = pixelcut.swap_verdict(rgb, cut, picked, np.array([150, 80, 200], np.float32))
+    assert word == "uncertain" and any("stop at its border" in w for w in why)                 # 1.9.15 said "ok" here: the joint ends at the hole
+    assert "2 lines or edges" in " ".join(why)                                                  # one stub above, one below the element
+    word, why = pixelcut.swap_verdict(rgb, filled, picked, np.array([150, 80, 200], np.float32))
+    assert not any("border" in w for w in why)                                                  # the joint continued: no complaint about it
+
+
+def test_swap_verdict_ignores_a_line_running_along_the_border():
+    import pixelcut
+    rng = np.random.default_rng(4)
+    rgb = (np.full((70, 70, 3), 110.0) + rng.normal(0, 2, (70, 70, 1))).clip(0, 255)
+    rgb[16:19, 10:60] = 190                                                                     # a joint parallel to the element's top edge, 4-6 px away
+    picked = np.zeros((70, 70), bool); picked[22:46, 22:46] = True
+    out = rgb.copy(); out[22:46, 22:46] = 110
+    rgb[picked] = (150, 80, 200)
+    assert pixelcut.swap_lines_cut(rgb.astype(np.float32), out.astype(np.float32), picked) == 0     # it never ran into the element, nothing was cut off
+
+
 def test_swap_heal_stays_fast_on_a_huge_hole(monkeypatch):
     import pixelcut
     seen = []

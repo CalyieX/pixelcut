@@ -33,7 +33,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 
-__version__ = "1.9.15"
+__version__ = "1.9.16"
 PART_NAME = re.compile(r"part_(0|[1-9]\d*)\.png")                  # exactly the names split writes: no leading zeros
 LOSSLESS = (".png", ".tif", ".tiff")
 
@@ -1582,6 +1582,45 @@ def swap_strand_line(occ, on, shape, ss=8, span=None):
     return full.T.copy() if swap_axes else full
 
 
+def swap_lines_cut(f, o, picked, occ=None):
+    """Count the lines and edges (a joint between bricks, a vein, the rim of a petal) that run from the picture up to the removed element
+    and do not go on inside the filled area. What lay under the element was never visible, so the only trace of it is outside: a line
+    that crosses the band around the element towards it, and stops dead at its border, was cut off by the fill. A line running along the
+    border does not count, and neither does the kept cover (strand) or anything as weak as the usual texture around it."""
+    lum = lambda im: im[..., 0] * .299 + im[..., 1] * .587 + im[..., 2] * .114
+    def hat(L):                                                   # thin and wider lines, light or dark
+        r = np.zeros_like(L)
+        for k in (5, 9):
+            ke = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
+            r = np.maximum(r, np.maximum(cv2.morphologyEx(L, cv2.MORPH_BLACKHAT, ke), cv2.morphologyEx(L, cv2.MORPH_TOPHAT, ke)))
+        return r
+    pk = picked.astype(np.uint8)
+    d_out = cv2.distanceTransform(1 - pk, cv2.DIST_L2, 3)
+    d_in = cv2.distanceTransform(pk, cv2.DIST_L2, 3)
+    cover = cv2.dilate((occ if occ is not None else np.zeros_like(picked)).astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
+    band_o = (d_out > 2.5) & (d_out <= 8) & ~cover                 # outside, clear of the element's own soft edge
+    band_i = picked & (d_in >= 1) & (d_in <= 5) & ~cover
+    if band_o.sum() < 20 or band_i.sum() < 10:
+        return 0
+    hf, ho = hat(lum(f)), hat(lum(o))
+    far = (d_out > 8) & (d_out <= 20) & ~cover
+    thr = max(12.0, 3.0 * float(np.median(hf[far] if far.sum() > 20 else hf[band_o])))     # stronger than the usual texture around it (the median: in a brick wall the joints are many, but not most of it)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(((hf > thr) & band_o).astype(np.uint8), 8)
+    reach_k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))
+    lost = 0
+    for i in range(1, n):
+        if st[i, cv2.CC_STAT_AREA] < 4:
+            continue
+        m = lab == i
+        dd = d_out[m]
+        if dd.min() > 3.6 or dd.max() < 7:                         # runs towards the element across the band, not along it
+            continue
+        tgt = (cv2.dilate(m.astype(np.uint8), reach_k) > 0) & band_i
+        if tgt.sum() >= 3 and float(np.percentile(ho[tgt], 75)) < .35 * float(hf[m].mean()):
+            lost += 1
+    return lost
+
+
 def swap_verdict(rgb, out, picked, base, occ=None, removed=True):
     """An honest one-line judgement of a removal/replacement, measured on the result itself (not on the algorithm's own score):
     leftover element colour, a line that was in the picture and is gone, a patch of colour that does not belong to the surroundings
@@ -1623,6 +1662,10 @@ def swap_verdict(rgb, out, picked, base, occ=None, removed=True):
             far = float((tt > .3).mean())
             if float(np.linalg.norm(axis)) > 60 and far > .25:
                 reasons.append("%.0f%% of the line inside the area has a different colour than outside it (old element's colour left on it)" % (far * 100))
+    if removed:
+        cut = swap_lines_cut(f, o, picked, occ)
+        if cut:
+            reasons.append("%d line%s or edge%s running into the area stop%s at its border (what lay under the element is not continued)" % ((cut,) + (("s", "s", "") if cut > 1 else ("", "", "s"))))
     if removed and keep.sum() >= 30:                              # texture: a fill that is much smoother (or rougher) than the picture around it is a patch, not a continuation
         hp = lambda im: lum(im) - cv2.GaussianBlur(lum(im), (0, 0), 1.5)
         s_ring, s_fill = float(hp(f)[ring].std()), float(hp(o)[keep].std())

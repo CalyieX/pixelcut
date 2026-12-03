@@ -211,8 +211,8 @@ Grenzen: Die Heilung füllt aus der Umgebung (glatt, kein Neuzeichnen von Muster
 
 **Wo die Grenzen liegen (gemessen, `bench/`):**
 - Synthetische Fälle (Form + Strähne auf Verlauf, Zeichnung, Foto-Imitat): 51 von 72 innerhalb der strengen Schwellen (95-%-Intervall 0,59-0,80). Das ist nicht mehr als "gut mit Luft nach oben".
-- Echte Fotos mit viel Struktur (Gras, Kies, Kaffee): nur 7 von 44 Fällen innerhalb der Schwellen (`bench/real_bench.py`). Die Füllung ist dort meist brauchbar, aber nicht pixelgenau; pixelcut meldet es in 39 von 44 Fällen ehrlich (Intervall 0,76-0,95), 5 Fehler bleiben verschwiegen.
-- Wird ein Fehler vom Urteil nicht erkannt, sind das vor allem: eine einzelne 1-px-Strähne im gleichfarbigen Schatten, mehrere sich kreuzende Strähnen und ein kleiner Farbrest auf einer Strähne in sehr dunklem Grund.
+- Echte Fotos (12 Fotos aus scikit-image/scikit-learn, u. a. Gras, Kies, Kaffee, Ziegel; blinde Menge, vorab festgelegt in `bench/BLIND_URTEIL.md`): nur 23 von 96 Fällen innerhalb der Schwellen (95-%-Intervall 0,17-0,33). Die Füllung ist dort meist brauchbar, aber nicht pixelgenau; pixelcut meldet es in 91 von 96 Fällen ehrlich (0,88-0,98), 5 Fehler bleiben verschwiegen (1.9.15: 10).
+- Seit 1.9.16 meldet das Urteil auch, wenn eine Linie oder Kante (Fuge, Ader, Blütenrand), die unter dem Element durchlief, nach der Heilung am Rand abbricht. Was das Urteil weiter nicht erkennt: eine Strähne, die im dunklen Grund ihre Form verliert, und kleine Farbabweichungen in feiner Struktur (Fell, Kies, Netzhaut).
 - Deckt das Element große, wichtige Teile ab, wird das Darunterliegende erfunden. Das Urteil sagt dann `uncertain`, es kann es aber nicht reparieren.
 
 ## Leitidee
