@@ -2439,3 +2439,64 @@ def test_swap_flat_fill_continues_two_flat_colours_with_a_sharp_edge():
     diff = np.abs(out - truth.astype(float)).max(2)
     assert diff[hole & (np.abs(xx - yy) > 2)].max() < 8            # clean on both sides, right up to the border
     assert np.array_equal(out[~hole], rgb[~hole].astype(np.float32))
+
+
+def _strand_over_disc(shadow_on_surface):
+    """A photo-like surface (gradient + fine noise), a yellow disc, a dark strand across it that throws its shadow on the disc - and,
+    if asked, on the surface around it too. Returns (picture, picture without the disc, disc mask, a point on the disc)."""
+    rng = np.random.default_rng(7)
+    h, w, r, cx, cy = 108, 120, 24, 58.0, 52.0
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    bg = np.array([205, 170, 150], np.float32) - np.stack([xx / w * 30, yy / h * 36, xx / w * 24], -1)
+    bg = bg + cv2.GaussianBlur(rng.normal(0, 7, (h, w, 3)).astype(np.float32), (0, 0), 1.1)
+    ss = 4
+    def soft(draw):
+        m = np.zeros((h * ss, w * ss), np.uint8)
+        draw(m)
+        return cv2.resize(m, (w, h), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+    disc = soft(lambda m: cv2.circle(m, (int(cx * ss), int(cy * ss)), r * ss, 255, -1, cv2.LINE_AA))
+    p0, p1 = (int((cx - 50) * ss), int((cy + 44) * ss)), (int((cx + 50) * ss), int((cy - 44) * ss))
+    strand = soft(lambda m: cv2.line(m, p0, p1, 255, int(2.4 * ss), cv2.LINE_AA))
+    cast = cv2.warpAffine(strand, np.float32([[1, 0, 5], [0, 1, 3]]), (w, h)) * (1 - strand)
+    col, hair, k = np.float32([230, 190, 40]), np.float32([70, 50, 56]), .4
+    surf = bg * (1 - (k * cast)[..., None]) if shadow_on_surface else bg
+    img = surf * (1 - disc[..., None]) + col * disc[..., None] * (1 - (k * cast * disc)[..., None])
+    img = img * (1 - strand[..., None]) + hair * strand[..., None]
+    truth = surf * (1 - strand[..., None]) + hair * strand[..., None]
+    q = lambda a: np.clip(a, 0, 255).round().astype(np.uint8)
+    return q(img), q(truth), disc, (int(cx) - 14, int(cy) - 6)
+
+
+def _swap_none_in_process(tmp_path, img, at, monkeypatch, style=None):
+    import pixelcut
+    if style is not None:
+        monkeypatch.setattr(pixelcut, "swap_style", lambda *a, **k: style)
+    Image.fromarray(img).save(tmp_path / "s.png")
+    monkeypatch.setattr(sys, "argv", ["pixelcut", "swap", str(tmp_path / "s.png"), str(tmp_path / "o.png"), "--at", "%d,%d" % at, "--shape", "none"])
+    pixelcut.main()
+    return np.array(Image.open(tmp_path / "o.png").convert("RGB")).astype(np.float32)
+
+
+def test_swap_none_in_a_photo_invents_no_strand_shadow_on_the_surface(tmp_path, monkeypatch):
+    """The strand's shadow lay on the disc only (the surface beside the strand outside the disc is unshaded): after the removal the surface
+    where the disc was must not get a dark smudge beside the strand. Until 1.9.16 the photo path drew it anyway (it was hidden because almost
+    every photo was taken for a drawing)."""
+    img, truth, disc, at = _strand_over_disc(False)
+    out = _swap_none_in_process(tmp_path, img, at, monkeypatch, style="photo")
+    lum = lambda a: a @ np.float32([.299, .587, .114])
+    inner = (disc > .99)
+    darker = lum(truth.astype(np.float32)) - lum(out)
+    assert float(np.percentile(darker[inner], 95)) < 12              # with the invented shadow: 20+ in a band beside the strand
+
+
+def test_swap_surface_cast_reads_the_shadow_only_where_the_picture_shows_it():
+    import pixelcut
+    got = []
+    for on_surface in (False, True):
+        img, truth, disc, at = _strand_over_disc(on_surface)
+        picked, t = pixelcut.swap_pick_region(img, [at], None)
+        picked = pixelcut.swap_add_tinted(img, pixelcut.swap_join_split(img, picked, t))
+        region = cv2.dilate(picked.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))) > 0
+        occ = pixelcut.swap_remove(img, picked, region, img[picked].astype(np.float32).mean(0))[2]
+        got.append(pixelcut.swap_surface_cast(img, picked, occ, pixelcut.swap_cast_fit(img, picked, occ)))
+    assert got[0] == 0.0 and got[1] > .15, got                       # no shadow beside the strand outside: none; a 40 % shadow there: read
