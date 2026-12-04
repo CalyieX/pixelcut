@@ -25,9 +25,9 @@ Synthetischer Prüfstand (`bench/swap_bench.py`, 108 Fälle): 97 innerhalb der S
 - CI: WebKit läuft jetzt auf Ubuntu (macOS-arm64-Runner wurden wiederholt nicht zugeteilt).
 
 ## Offen (wichtigstes zuerst)
-1. **PatchMatch als Heil-Adapter im Foto-Pfad** (läuft jetzt wirklich, seit 1.9.17): `bench/real_bench.py --scale 3`, Realismus-Maß `dE_low`/`tex_ratio`, blinde Menge `--first-seed 100`.
+1. **PatchMatch als Heil-Adapter**: gemessen am 04.12. (`bench/BLIND_PATCHMATCH.md`): realistisch 14 -> 32 von 96, innerhalb 9 -> 14, aber verschwiegen 1 -> 2 -> nicht veröffentlicht (Patch in `C:\Users\borro\specs\pixelcut-stil-erkennung\`). Vorher das Urteil für Texturfüllungen nachziehen (die Schmier-Prüfung wird bei echter Textur blind), dann neu auf `--first-seed 110`.
 2. **Auswahl läuft aus** (`swap_add_tinted`, 2-4 von 96 ohne Ergebnis): nächster Ansatz über die Form statt die Farbe.
-3. **Restliche verschwiegene Fehler im Urteil** (5 von 96 auf Echtfotos): kleine Farbabweichungen in feiner Struktur (Fell, Kies, Netzhaut) und eine Strähne, die im dunklen Grund ihre Form verliert. Verbrauchte blinde Mengen: 50, 60, 70, 80, 90; nächste freie: 100 (für PatchMatch reserviert), dann 110.
+3. **Restliche verschwiegene Fehler im Urteil** (5 von 96 auf Echtfotos): kleine Farbabweichungen in feiner Struktur (Fell, Kies, Netzhaut) und eine Strähne, die im dunklen Grund ihre Form verliert. Verbrauchte blinde Mengen: 50, 60, 70, 80, 90, 100; nächste freie: 110.
 4. **Ebene 3 explizit** (Ebenenlogik): Schatten höherer Ebenen auf der Fläche erkennen und beim Tausch übernehmen, statt nur Strähne→Karo.
 5. **Wandschatten** (Ebene 5) fehlt.
 6. Heilung auf stark strukturierten Fotos (Gras, Kies, Kaffee) ist brauchbar, aber nicht pixelgenau (23 von 96 innerhalb der Schwellen, blinde Menge).
