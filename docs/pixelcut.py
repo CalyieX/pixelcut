@@ -33,7 +33,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 
-__version__ = "1.9.16"
+__version__ = "1.9.17"
 PART_NAME = re.compile(r"part_(0|[1-9]\d*)\.png")                  # exactly the names split writes: no leading zeros
 LOSSLESS = (".png", ".tif", ".tiff")
 
@@ -1450,7 +1450,7 @@ def swap_remove(rgb, picked, region0, base):
     sat_ = (f_.max(2) - f_.min(2)) / np.maximum(f_.max(2), 1.0)
     objlike = sat_ >= .6 * float(np.median(sat_[picked]))                                   # saturated like the element = its own darker part (shade), never a structure worth keeping
     keep = region0 & ~rim & ~objlike & (np.abs(rgb.astype(np.float32) - swap_heal(rgb, picked)).max(2) > 30)                                       # ring pixels that are NOT element rim (e.g. lit hair edge): healed around, then put back as they were
-    hard = swap_style(rgb) == "drawing"
+    hard = swap_style(rgb, picked) == "drawing"
     best = None
     for level in (None, 99, 95, 85, 70, 50):
         occ = swap_occluders(rgb, picked, level)
@@ -1780,14 +1780,50 @@ def swap_cast_fit(rgb, picked, occ):
     return v, length, strength
 
 
-def swap_style(rgb):
-    """Photo or drawing? A drawing uses few distinct colours and has hard-edged shadows; a photo has thousands of tones and soft ones.
-    The shadow of a new shape imitates that style - pixelcut is an editor, it must not make a drawing look rendered."""
-    q = (rgb // 24).astype(np.int32)
-    key = q[..., 0] * 121 + q[..., 1] * 11 + q[..., 2]
-    used = np.bincount(key.ravel(), minlength=1331)
-    share = used / max(key.size, 1)
-    return "drawing" if int((share > .0005).sum()) < 260 else "photo"
+def swap_surface_cast(rgb, picked, occ, cast_fit):
+    """Does the surface itself receive the cover's shadow? The element shows the shadow of the strand on it; whether the surface below shows
+    it too is read where the strand lies over the surface, just outside the element: on the side the shadow falls to, the surface right
+    beside the strand against the same surface a little further away. Returns the darkening measured there (0 when the picture shows none,
+    or too little of the strand lies outside to tell) - after a removal the surface gets only the shadow the picture shows, never an
+    invented one (a strand high above a raised element darkens only the element)."""
+    if cast_fit is None:
+        return 0.0
+    v, length, strength = cast_fit
+    lum = rgb.astype(np.float32) @ np.float32([.299, .587, .114])
+    near = cv2.dilate(picked.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
+    out_c = occ & ~near                                        # the strand over the surface
+    if out_c.sum() < 3:
+        return 0.0
+    ys, xs = np.nonzero(occ)
+    vx, vy, x0, y0 = cv2.fitLine(np.stack([xs, ys], 1).astype(np.float32), cv2.DIST_L2, 0, .01, .01).ravel()
+    yy, xx = np.mgrid[0:occ.shape[0], 0:occ.shape[1]].astype(np.float32)
+    side = (xx - x0) * vy - (yy - y0) * vx                     # signed distance to the strand's line
+    dist = cv2.distanceTransform((~out_c).astype(np.uint8), cv2.DIST_L2, 3)
+    D = max(2.0, min(float(length), 6.0))
+    free = ~near & ~(cv2.dilate(occ.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
+    lee = float(v[0] * vy - v[1] * vx)                         # the side of the strand its shadow falls to (both, if the fit says neither)
+    dark = 0.0
+    for sg in ((1,) if lee > .2 else (-1,) if lee < -.2 else (1, -1)):
+        s_ = (sg * side > 0) & free
+        nb, fb = s_ & (dist <= D + 1), s_ & (dist > D + 2) & (dist <= 2 * D + 4)
+        if nb.sum() >= 4 and fb.sum() >= 4:
+            dark = max(dark, 1.0 - float(np.median(lum[nb])) / max(float(np.median(lum[fb])), 1.0))
+    return float(min(dark, strength)) if dark >= .3 * strength else 0.0   # weaker than that: surface texture, not a shadow
+
+
+def swap_style(rgb, exclude=None):
+    """Photo or drawing? A drawing is made of large areas of one exact colour; a photo almost never has them, its pixels carry noise
+    and texture (Athitsos et al. 1997, Chen et al. ICME 2006). Measured: the share of pixels whose 3x3 neighbourhood is exactly one
+    colour, without the element itself (`exclude`), which is one flat colour in either case. Drawings 0.87-0.96, photos 0-0.19 (a crop of
+    clipped black space 0.64). Counting colours instead fails on small pictures and on grey photos (grass, gravel, brick).
+    The shadow of a new shape and the fill imitate that style - pixelcut is an editor, it must not make a drawing look rendered."""
+    k = (rgb.astype(np.int64) @ np.int64([65536, 256, 1])).astype(np.float64)
+    ker = np.ones((3, 3), np.uint8)
+    one = cv2.dilate(k, ker) == cv2.erode(k, ker)
+    use = np.ones(one.shape, bool) if exclude is None else ~(cv2.dilate(exclude.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0)
+    if use.sum() < 16:
+        use = np.ones(one.shape, bool)
+    return "drawing" if float(one[use].mean()) >= .75 else "photo"
 
 
 def swap_hair_layer(rgb, out, picked, region, base):
@@ -1920,7 +1956,7 @@ def cmd_swap(a):
     out = np.where(hair[:, :, None], rgb.astype(np.float32), out)   # the top layer (hair) is never changed
     ys, xs = np.nonzero(region)
     x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
-    style = swap_style(rgb)
+    style = swap_style(rgb, picked)
     surf = swap_surface(out, region, (x0, y0, x1, y1))         # analysis first: flat 2D picture or a surface with 3D shading?
     if a.cut:
         layer = np.zeros((h, w, 4), np.uint8)
@@ -2009,12 +2045,13 @@ def cmd_swap(a):
             out = np.where(hair[:, :, None], over, out)
         note = ", new %s (shading%s%s, shadow %.0f%%)" % (a.shape, " kept" if not a.flat else " off", " + outline" if meas["outline"] is not None and not a.flat else "", strength * 100)
         note += "; surface: " + ("flat" if surf is None or a.flat_surface else "curved (%s, tilt %.0f%%) - shape bent to follow it" % ("convex" if surf["bulge"] > .03 else "concave" if surf["bulge"] < -.03 else "tilted", surf["tilt"] * 100))
-    if a.shape == "none":                                      # taken out: the shadow the cover threw on the element now falls on the surface below, as a subtle darkening of the surface
-        if cast_fit is not None and style != "drawing":        # not in a drawing: a soft grey smudge on a flat drawn area is pixel mush, drawn shadows have clear edges or are not there
+    if a.shape == "none":                                      # taken out: the shadow the cover threw on the element now falls on the surface below - but only if the picture shows it there
+        s_surf = swap_surface_cast(rgb, picked, occ, cast_fit) if style != "drawing" else 0.0   # not in a drawing: a soft grey smudge on a flat drawn area is pixel mush, drawn shadows have clear edges or are not there
+        if s_surf > 0:
             ys_p, xs_p = np.nonzero(picked)
             sig = max(1.2, max(xs_p.max() - xs_p.min() + 1, ys_p.max() - ys_p.min() + 1) / 9.0)
             feather = cv2.GaussianBlur((picked & ~hair & ~occ).astype(np.float32), (0, 0), sig)     # the shadow fades out where the old element ended - no cut-out of its silhouette
-            dark = cv2.GaussianBlur(cast, (0, 0), sig * .6) * cast_fit[2] * .6 * feather * (~hair) * (~occ)
+            dark = cv2.GaussianBlur(cast, (0, 0), sig * .6) * s_surf * feather * (~hair) * (~occ)
             out = out * (1 - dark)[:, :, None]
     _SWAP_LAST.update(out=np.array(out, np.float32), occ=occ, hair=hair, soft=soft, strand=strand, picked=picked, base=base_col)
     save_atomic(Image.fromarray(np.clip(out, 0, 255).round().astype(np.uint8)), a.output)

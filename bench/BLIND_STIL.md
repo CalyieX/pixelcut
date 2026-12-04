@@ -16,3 +16,15 @@ Zusätzlich berichtet (kein Kriterium): McNemar für „innerhalb“ und „real
 Durchgefallen -> nicht veröffentlichen, Patch nach `C:\Users\borro\specs\pixelcut-stil-erkennung\` sichern, hier und in STAND.md dokumentieren. Die Kriterien oben werden nicht nachträglich geändert. Menge 90 ist danach verbraucht (nächste: `--first-seed 100`).
 
 ## Ergebnisse
+
+### 04.12.2026, Kandidat = 411504f (Untergrund-Schatten) + Stil-Erkennung: bestanden -> 1.9.17
+| | 1.9.16 | Kandidat |
+|---|---|---|
+| `swap_bench.py`: innerhalb | 96 von 108 | **97 von 108** (skin 26, photo 22, anime 24, flat 25) |
+| blinde Menge 5: innerhalb (V2) | 15 | 15 |
+| blinde Menge 5: ohne Ausgabe | 0 | 0 |
+| blinde Menge 5: verschwiegen (V2) | 7 | **5** |
+| blinde Menge 5: realistisch | 35 | **36** |
+- Kriterien 1-4 erfüllt.
+- Gepaart: innerhalb nur 1.9.16 2 (flower 5690 heart/circle), nur Kandidat 2 (brick 5191, 5192), McNemar p = 1,0; realistisch 2 gegen 3, p = 1,0. Ehrlich gelesen: auf echten Fotos neutral bis leicht besser, der messbare Gewinn ist der verschwiegene Fehler weniger und der Foto-Pfad, der jetzt überhaupt läuft (Voraussetzung für PatchMatch).
+- Ergebnisdateien: `real_bench_blind5_1.9.16.json`, `real_bench_blind5_1.9.17.json`. Menge 90 verbraucht; nächste `--first-seed 100`.
