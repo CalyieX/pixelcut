@@ -1450,7 +1450,7 @@ def swap_remove(rgb, picked, region0, base):
     sat_ = (f_.max(2) - f_.min(2)) / np.maximum(f_.max(2), 1.0)
     objlike = sat_ >= .6 * float(np.median(sat_[picked]))                                   # saturated like the element = its own darker part (shade), never a structure worth keeping
     keep = region0 & ~rim & ~objlike & (np.abs(rgb.astype(np.float32) - swap_heal(rgb, picked)).max(2) > 30)                                       # ring pixels that are NOT element rim (e.g. lit hair edge): healed around, then put back as they were
-    hard = swap_style(rgb) == "drawing"
+    hard = swap_style(rgb, picked) == "drawing"
     best = None
     for level in (None, 99, 95, 85, 70, 50):
         occ = swap_occluders(rgb, picked, level)
@@ -1811,14 +1811,19 @@ def swap_surface_cast(rgb, picked, occ, cast_fit):
     return float(min(dark, strength)) if dark >= .3 * strength else 0.0   # weaker than that: surface texture, not a shadow
 
 
-def swap_style(rgb):
-    """Photo or drawing? A drawing uses few distinct colours and has hard-edged shadows; a photo has thousands of tones and soft ones.
-    The shadow of a new shape imitates that style - pixelcut is an editor, it must not make a drawing look rendered."""
-    q = (rgb // 24).astype(np.int32)
-    key = q[..., 0] * 121 + q[..., 1] * 11 + q[..., 2]
-    used = np.bincount(key.ravel(), minlength=1331)
-    share = used / max(key.size, 1)
-    return "drawing" if int((share > .0005).sum()) < 260 else "photo"
+def swap_style(rgb, exclude=None):
+    """Photo or drawing? A drawing is made of large areas of one exact colour; a photo almost never has them, its pixels carry noise
+    and texture (Athitsos et al. 1997, Chen et al. ICME 2006). Measured: the share of pixels whose 3x3 neighbourhood is exactly one
+    colour, without the element itself (`exclude`), which is one flat colour in either case. Drawings 0.87-0.96, photos 0-0.19 (a crop of
+    clipped black space 0.64). Counting colours instead fails on small pictures and on grey photos (grass, gravel, brick).
+    The shadow of a new shape and the fill imitate that style - pixelcut is an editor, it must not make a drawing look rendered."""
+    k = (rgb.astype(np.int64) @ np.int64([65536, 256, 1])).astype(np.float64)
+    ker = np.ones((3, 3), np.uint8)
+    one = cv2.dilate(k, ker) == cv2.erode(k, ker)
+    use = np.ones(one.shape, bool) if exclude is None else ~(cv2.dilate(exclude.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0)
+    if use.sum() < 16:
+        use = np.ones(one.shape, bool)
+    return "drawing" if float(one[use].mean()) >= .75 else "photo"
 
 
 def swap_hair_layer(rgb, out, picked, region, base):
@@ -1951,7 +1956,7 @@ def cmd_swap(a):
     out = np.where(hair[:, :, None], rgb.astype(np.float32), out)   # the top layer (hair) is never changed
     ys, xs = np.nonzero(region)
     x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
-    style = swap_style(rgb)
+    style = swap_style(rgb, picked)
     surf = swap_surface(out, region, (x0, y0, x1, y1))         # analysis first: flat 2D picture or a surface with 3D shading?
     if a.cut:
         layer = np.zeros((h, w, 4), np.uint8)

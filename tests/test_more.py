@@ -2500,3 +2500,25 @@ def test_swap_surface_cast_reads_the_shadow_only_where_the_picture_shows_it():
         occ = pixelcut.swap_remove(img, picked, region, img[picked].astype(np.float32).mean(0))[2]
         got.append(pixelcut.swap_surface_cast(img, picked, occ, pixelcut.swap_cast_fit(img, picked, occ)))
     assert got[0] == 0.0 and got[1] > .15, got                       # no shadow beside the strand outside: none; a 40 % shadow there: read
+
+
+def test_swap_style_tells_a_grey_or_small_photo_from_a_drawing():
+    """Style by flat areas (Athitsos 1997, Chen 2006), not by counting colours: a grey photo (gravel, brick) and a small photo crop have few
+    colour steps but no exactly flat areas - they are photos. Until 1.9.16 both were taken for drawings and got the hard drawing fill."""
+    import pixelcut
+    rng = np.random.default_rng(3)
+    grey = np.clip(128 + cv2.GaussianBlur(rng.normal(0, 18, (90, 100)).astype(np.float32), (0, 0), 1.2), 0, 255).astype(np.uint8)
+    grey = np.stack([grey] * 3, -1)
+    small = np.clip(np.array([190, 150, 120], np.float32) + rng.normal(0, 5, (40, 44, 3)), 0, 255).astype(np.uint8)
+    drawing = np.full((90, 100, 3), (252, 238, 232), np.uint8)
+    cv2.circle(drawing, (40, 45), 22, (236, 60, 90), -1, cv2.LINE_AA)
+    cv2.line(drawing, (0, 80), (99, 10), (70, 50, 56), 2, cv2.LINE_AA)
+    el = np.zeros((90, 100), bool)
+    el[30:50, 60:80] = True
+    for pic in (grey, small):
+        pic = pic.copy()
+        pic[30:50, 30:44] = (230, 190, 40)                          # the element itself is one flat colour in any picture: it is left out
+        ex = np.zeros(pic.shape[:2], bool)
+        ex[30:50, 30:44] = True
+        assert pixelcut.swap_style(pic, ex) == "photo"
+    assert pixelcut.swap_style(drawing) == "drawing"
