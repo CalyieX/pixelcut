@@ -1,0 +1,95 @@
+astronaut    heart  5080  FAIL  dE 3.9  verdict-ok False  
+astronaut    circle 5080  FAIL  dE 4.7  verdict-ok False  
+astronaut    heart  5081  FAIL  dE 0.6  verdict-ok False  
+astronaut    circle 5081  FAIL  dE 1.5  verdict-ok True  SILENT
+astronaut    heart  5082  FAIL  dE 2.3  verdict-ok False  
+astronaut    circle 5082  FAIL  dE 3.5  verdict-ok False  
+astronaut    heart  5083  FAIL  dE 24.5  verdict-ok False  
+astronaut    circle 5083  FAIL  dE 29.4  verdict-ok False  
+brick        heart  5180  FAIL  dE 6.3  verdict-ok False  
+brick        circle 5180  FAIL  dE 7.6  verdict-ok False  
+brick        heart  5181  FAIL  dE 5.9  verdict-ok False  
+brick        circle 5181  FAIL  dE 6.5  verdict-ok False  
+brick        heart  5182  FAIL  dE 2.4  verdict-ok False  
+brick        circle 5182  FAIL  dE 3.0  verdict-ok False  
+brick        heart  5183  FAIL  dE 10.5  verdict-ok False  
+brick        circle 5183  FAIL  dE 11.9  verdict-ok False  
+cat          heart  5280  FAIL  dE 6.9  verdict-ok False  
+cat          circle 5280  FAIL  dE 6.0  verdict-ok False  
+cat          heart  5281  FAIL  dE 6.2  verdict-ok False  
+cat          circle 5281  FAIL  dE 5.8  verdict-ok False  
+cat          heart  5282  FAIL  dE 4.3  verdict-ok False  
+cat          circle 5282  FAIL  dE 5.0  verdict-ok False  
+cat          heart  5283  PASS  dE 2.2  verdict-ok True  
+cat          circle 5283  PASS  dE 2.2  verdict-ok True  
+chelsea      heart  5380  PASS  dE 3.0  verdict-ok True  
+chelsea      circle 5380  FAIL  dE 3.2  verdict-ok False  
+chelsea      heart  5381  FAIL  dE 31.9  verdict-ok False  
+chelsea      circle 5381  FAIL  dE 42.2  verdict-ok False  
+chelsea      heart  5382  FAIL  dE 25.9  verdict-ok False  
+chelsea      circle 5382  FAIL  dE 24.1  verdict-ok False  
+chelsea      heart  5383  FAIL  dE 9.4  verdict-ok False  
+chelsea      circle 5383  FAIL  dE 8.8  verdict-ok False  
+china.jpg    heart  5480  PASS  dE 0.3  verdict-ok True  
+china.jpg    circle 5480  PASS  dE 0.3  verdict-ok True  
+china.jpg    heart  5481  FAIL  dE 11.2  verdict-ok False  
+china.jpg    heart  5482  FAIL  dE 9.6  verdict-ok False  
+china.jpg    circle 5482  FAIL  dE 8.6  verdict-ok False  
+china.jpg    heart  5483  PASS  dE 1.9  verdict-ok False  
+china.jpg    circle 5483  PASS  dE 2.3  verdict-ok False  
+coffee       heart  5580  FAIL  dE 29.6  verdict-ok False  
+coffee       circle 5580  PASS  dE 2.9  verdict-ok True  
+coffee       heart  5581  FAIL  dE 4.7  verdict-ok False  
+coffee       heart  5582  FAIL  dE 1.6  verdict-ok True  SILENT
+coffee       circle 5582  FAIL  dE 1.8  verdict-ok True  SILENT
+coffee       heart  5583  FAIL  dE 3.5  verdict-ok False  
+coffee       circle 5583  FAIL  dE 3.3  verdict-ok False  
+flower.jpg   heart  5680  PASS  dE 2.6  verdict-ok False  
+flower.jpg   circle 5680  FAIL  dE 3.1  verdict-ok False  
+flower.jpg   heart  5681  PASS  dE 1.1  verdict-ok True  
+flower.jpg   circle 5681  PASS  dE 1.2  verdict-ok True  
+flower.jpg   heart  5682  FAIL  dE 22.4  verdict-ok False  
+flower.jpg   circle 5682  FAIL  dE 22.2  verdict-ok False  
+flower.jpg   heart  5683  FAIL  dE 17.0  verdict-ok False  
+flower.jpg   circle 5683  FAIL  dE 13.0  verdict-ok False  
+grass        heart  5780  FAIL  dE 5.9  verdict-ok False  
+grass        circle 5780  FAIL  dE 6.0  verdict-ok False  
+grass        heart  5781  FAIL  dE 13.1  verdict-ok False  
+grass        circle 5781  FAIL  dE 13.7  verdict-ok False  
+grass        heart  5782  FAIL  dE 22.1  verdict-ok False  
+grass        circle 5782  FAIL  dE 20.5  verdict-ok False  
+grass        heart  5783  FAIL  dE 18.1  verdict-ok False  
+grass        circle 5783  FAIL  dE 13.7  verdict-ok False  
+gravel       heart  5880  FAIL  dE 15.4  verdict-ok False  
+gravel       circle 5880  FAIL  dE 10.4  verdict-ok False  
+gravel       heart  5881  FAIL  dE 9.1  verdict-ok False  
+gravel       circle 5881  FAIL  dE 14.4  verdict-ok False  
+gravel       heart  5882  FAIL  dE 11.4  verdict-ok False  
+gravel       circle 5882  FAIL  dE 15.3  verdict-ok False  
+gravel       heart  5883  FAIL  dE 14.4  verdict-ok False  
+gravel       circle 5883  FAIL  dE 17.8  verdict-ok False  
+lily         heart  5980  FAIL  dE 64.1  verdict-ok False  
+lily         heart  5981  FAIL  dE 26.9  verdict-ok False  
+lily         circle 5981  FAIL  dE 34.6  verdict-ok False  
+lily         heart  5982  FAIL  dE 51.5  verdict-ok False  
+lily         circle 5982  FAIL  dE 56.1  verdict-ok False  
+lily         heart  5983  FAIL  dE 50.8  verdict-ok False  
+retina       heart  6080  PASS  dE 0.4  verdict-ok True  
+retina       circle 6080  PASS  dE 0.5  verdict-ok True  
+retina       heart  6081  PASS  dE 1.0  verdict-ok True  
+retina       circle 6081  PASS  dE 1.1  verdict-ok True  
+retina       heart  6082  PASS  dE 0.8  verdict-ok True  
+retina       circle 6082  PASS  dE 0.8  verdict-ok True  
+retina       heart  6083  FAIL  dE 1.4  verdict-ok True  SILENT
+retina       circle 6083  PASS  dE 0.1  verdict-ok True  
+rocket       heart  6180  FAIL  dE 3.8  verdict-ok True  SILENT
+rocket       circle 6180  FAIL  dE 3.7  verdict-ok False  
+rocket       heart  6181  FAIL  dE 5.4  verdict-ok False  
+rocket       circle 6181  FAIL  dE 5.8  verdict-ok False  
+rocket       heart  6182  FAIL  dE 10.9  verdict-ok False  
+rocket       circle 6182  FAIL  dE 12.6  verdict-ok False  
+rocket       heart  6183  FAIL  dE 4.5  verdict-ok False  
+rocket       circle 6183  FAIL  dE 10.8  verdict-ok False  
+V2 (Residuum mit 6 px Toleranz): 19 von 96 innerhalb (0.13-0.29); ehrlich 91 (0.88-0.98); verschwiegen 5
+
+96 Faelle: 18 innerhalb der Schwellen (0.12-0.28); ehrlich (kein verschwiegener Fehler): 91 (0.88-0.98); verschwiegen: 5

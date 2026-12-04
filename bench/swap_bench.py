@@ -133,6 +133,16 @@ def measure(img, truth, out, om, sm, bg):
     sa = np.clip(dist(out) / full, 0, 1)
     near_strand = cv2.dilate((sm > .02).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
     res["edge_px"] = edge_width(sa * (zone & near_strand))
+    # Realismus (03.12.2026, BLIND_TEXTUR.md): pixelgenaue Abweichung bestraft echte, leicht verschobene Textur haerter als einen glatten Fleck.
+    # Darum getrennt: Farbe/Form grob (dE nach Weichzeichnen, sigma 2) und Texturstaerke (Hochpass-Streuung Ausgabe / Wahrheit) im Loch.
+    if hm.any():
+        blur = lambda a: cv2.GaussianBlur(np.clip(a, 0, 255).astype(np.float32), (0, 0), 2.0)
+        res["dE_low"] = float(np.linalg.norm(lab(blur(out)) - lab(blur(truth)), axis=2)[hm].mean())
+        lum = lambda a: np.clip(a, 0, 255).astype(np.float32) @ np.float32([.299, .587, .114])
+        hp = lambda a: lum(a) - cv2.GaussianBlur(lum(a), (0, 0), 1.5)
+        res["tex_ratio"] = float(hp(out)[hm].std() / max(hp(truth)[hm].std(), 1.0))
+    else:
+        res["dE_low"], res["tex_ratio"] = 0.0, 1.0
     return res
 
 

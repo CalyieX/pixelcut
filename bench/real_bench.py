@@ -20,11 +20,11 @@ def photos():
     return {k: (v if v.ndim == 3 else np.stack([v] * 3, -1))[..., :3].astype(np.uint8) for k, v in out.items()}
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--seeds", type=int, default=3); ap.add_argument("--json"); ap.add_argument("--first-seed", type=int, default=0, help="erste Ziehung je Foto (neue, blinde Faelle: z. B. 50)")
+    ap = argparse.ArgumentParser(); ap.add_argument("--seeds", type=int, default=3); ap.add_argument("--json"); ap.add_argument("--first-seed", type=int, default=0, help="erste Ziehung je Foto (neue, blinde Faelle: z. B. 50)"); ap.add_argument("--scale", type=float, default=1.0, help="Elemente groesser machen (Radius x scale): 1 = 24-28 px wie bisher, 3 = ~80 px")
     a = ap.parse_args(); P = photos(); names = sorted(P); rows = []
     for ni, name in enumerate(names):
         for s in range(a.seeds):
-            for shp, r in (("heart", 14), ("circle", 12)):
+            for shp, r in (("heart", int(round(14 * a.scale))), ("circle", int(round(12 * a.scale)))):
                 seed = 5000 + ni * 100 + a.first_seed + s
                 rng = np.random.default_rng(seed); src = P[name]
                 size = int(r * 5); h, w = int(size * .9), size
@@ -48,7 +48,7 @@ def main():
                 v2 = dict(v); v2["residual"] = res["residual"] * hole_px <= max(.005 * hole_px, 6)       # V2 (declared 17.11.2026, strict result stays reported): a hole of ~340 px may keep up to 6 off pixels - 2 px over the 0.5 % line is not a visible defect
                 good2 = all(v2.values())
                 said_ok = "verdict: ok" in buf.getvalue()
-                rows.append({"case": (name, shp, seed), "pass": good, "pass_v2": good2, "silent_v2": (not good2) and said_ok, "said_ok": said_ok, "silent_fail": (not good) and said_ok, "dE": round(res["dE_hole_mean"], 2),
+                rows.append({"case": (name, shp, seed), "pass": good, "pass_v2": good2, "silent_v2": (not good2) and said_ok, "said_ok": said_ok, "silent_fail": (not good) and said_ok, "dE": round(res["dE_hole_mean"], 2), "dE_low": round(res["dE_low"], 2), "tex_ratio": round(res["tex_ratio"], 3), "outside_changed": res["outside_changed"],
                              "failed": [k for k, x in v.items() if not x]})
                 print("%-12s %-6s %d  %s  dE %.1f  verdict-ok %s  %s" % (name, shp, seed, "PASS" if good else "FAIL", res["dE_hole_mean"], said_ok, "SILENT" if (not good) and said_ok else ""), flush=True)
     k2 = sum(r.get("pass_v2", False) for r in rows); s2 = sum(r.get("silent_v2", False) for r in rows)
