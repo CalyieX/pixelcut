@@ -6,6 +6,8 @@
 
 [![Support on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/kkwonderland)
 
+*Working with 3D models? Sister tool: [meshcut](https://github.com/CalyieX/meshcut), the same idea for STL/OBJ/3MF meshes.*
+
 **English** | [Deutsch](README.de.md)
 
 ![Heart removed, diamond put in its place](examples/swap_showcase.png)
