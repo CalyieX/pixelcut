@@ -5,11 +5,17 @@ Stand: 04.12.2026 (Betreuungs-Sitzung)
 ## Version
 | lokal (`pyproject.toml`, `pixelcut.py`) | GitHub-Tag | PyPI | Skill `~/.claude/skills/pixelcut` |
 |---|---|---|---|
-| 1.9.17 | v1.9.17 | 1.9.17 | 1.9.17 |
+| 1.9.18 (lokal, nicht veröffentlicht) | v1.9.17 | 1.9.17 | 1.9.17 |
 
 CI: der rote `tests`-Lauf zu v1.9.15 war der WebKit-Job (macOS-Runner nicht zugeteilt, Kapazität), kein Testfehler; nach Neustart grün.
 
 Synthetischer Prüfstand (`bench/swap_bench.py`, 108 Fälle): 97 innerhalb der Schwellen (1.9.17; 1.9.15/1.9.16: 96). Die Zahl 51 von 72 im README stammt aus einer älteren Bench-Konfiguration.
+
+## Erledigt am 08.–13.12.2026 (1.9.18, lokal)
+- **Geisterrand beim Tausch:** Die Farbauswahl endet, wo das Rot verblasst. Weicher Rand und heller Schein eines weichen Elements blieben deshalb als Umriss stehen, und Telea füllte das Loch aus diesem Rand (rosa Abdruck). Neu ist `swap_soft_rim`. Die Oberfläche wird von weiter außen vorhergesagt, und pro Richtung zählt jeder Ring zum Rand, der im Median noch davon abweicht. Ein Ring an Haar oder Struktur zählt nur mit Mischpixeln, ausreißende Richtungen (Strähne) werden gekappt. Der Rand wird nur genommen, wenn ein weicher Rand oder Schein gemessen ist. Bei scharfen Kanten bleibt alles wie in 1.9.17. Vorbild: Masken-Dilatation vor dem Inpainting (Inpaint-Anything `dilate_mask`), hier gemessen statt fest.
+- **Urteil beim Tausch:** Es ist nie besser als die Heilung des freigelegten Teils außerhalb der neuen Form (`swap_verdict(..., only=)`). 1.9.17 meldete bei `--shape diamond` „ok“ trotz sichtbarem Heilrest.
+- Zahlen: Prüfstand 97/108 -> 97/108, kein Fall geändert. Fremdbild 12/72, ehrlich 68, verschwiegen 4 -> unverändert. Nur ein Fall weicht ab: china heart 5402, dE 25,4 -> 26,1, war schon durchgefallen. Synthetisches Glanzherz: Ring 9,2 -> 1,2 dE, innen 16,4 -> 2,0.
+- Offen: `docs/pixelcut.py` noch nicht nachgezogen (`test_web_copy_is_the_same_file`). Rechte Herzhälfte in `herz_vorher.png`: Die Strähne wird dort nicht als Deckschicht erkannt, weil außen nur ein Ende liegt. Der Haarrand zeigt die Lappenform. Ein zweiter `--at`-Punkt läuft ins Haar aus, weil die Auto-Toleranz für alle Punkte gemeinsam gilt.
 
 ## Erledigt am 04.12.2026
 - **1.9.17: Foto-Pfad.** (a) Ursache des Verlusts auf dem synthetischen Prüfstand belegt: nicht Telea, sondern `--shape none` malte im Foto-Pfad den Strähnenschatten ungeprüft auf den Untergrund. Neu `swap_surface_cast`: nur der Schatten, den das Bild neben der Strähne außerhalb des Elements zeigt. (b) Stil-Erkennung nach Athitsos 1997 / Chen 2006 (exakt einfarbige 3x3-Umgebungen ohne Element). Kriterium vorab in `bench/BLIND_STIL.md`: synthetisch 96 -> 97, blinde Menge 5 (`--first-seed 90`): innerhalb 15 = 15, verschwiegen 7 -> 5, realistisch 35 -> 36 (gepaart nicht aufgelöst, p = 1).

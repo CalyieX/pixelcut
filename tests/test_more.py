@@ -2522,3 +2522,55 @@ def test_swap_style_tells_a_grey_or_small_photo_from_a_drawing():
         ex[30:50, 30:44] = True
         assert pixelcut.swap_style(pic, ex) == "photo"
     assert pixelcut.swap_style(drawing) == "drawing"
+
+
+def _glow_heart():
+    """A soft sticker heart (08.12.2026, Calyie's manga cheek): red heart with a white glow around it on pink-white skin, the whole picture
+    soft as after enlarging. The colour pick stops where the red fades, so the fade and the glow lie outside it."""
+    h, w, s = 120, 130, 8
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    skin = np.stack([248 - xx * .05, 228 - yy * .12 - xx * .05, 226 - yy * .1 - xx * .05], -1)
+    m = np.zeros((h * s, w * s), np.uint8)
+    t = np.linspace(0, 2 * math.pi, 240)
+    hx, hy = 16 * np.sin(t) ** 3, 13 * np.cos(t) - 5 * np.cos(2 * t) - 2 * np.cos(3 * t) - np.cos(4 * t)
+    cv2.fillPoly(m, [np.array(list(zip((62 + hx / 17 * 30) * s, (60 - hy / 17 * 30) * s)), np.int32)], 255, cv2.LINE_AA)
+    heart = cv2.resize(m, (w, h), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+    glow = np.clip(cv2.GaussianBlur(cv2.dilate(heart, np.ones((9, 9), np.uint8)), (0, 0), 2.5) * 1.2, 0, 1) * .85
+    img = skin * (1 - glow[..., None]) + np.float32([255, 255, 255]) * glow[..., None]
+    img = img * (1 - heart[..., None]) + np.float32([230, 60, 85]) * heart[..., None]
+    soft = lambda a: np.clip(cv2.GaussianBlur(a, (0, 0), 1.6), 0, 255).round().astype(np.uint8)
+    return soft(img), soft(skin), heart
+
+
+def test_swap_takes_the_soft_rim_and_glow_of_the_element_along(tmp_path):
+    """1.9.17 healed only the picked colour: the fade and the glow stayed as a pink-white outline of the old heart, and the fill was taken
+    from them (a pink ghost). Measured against the skin without the heart: 1.9.17 ring 9.2 / inside 16.4 dE, 1.9.18 1.2 / 2.0."""
+    import pixelcut
+    img, truth, heart = _glow_heart()
+    Image.fromarray(img).save(tmp_path / "g.png")
+    pixelcut.swap(tmp_path / "g.png", tmp_path / "o.png", at=(62, 62))
+    out = np.array(Image.open(tmp_path / "o.png").convert("RGB"))
+    lab = lambda a: cv2.cvtColor(a, cv2.COLOR_RGB2LAB).astype(np.float32)
+    de = np.linalg.norm(lab(out) - lab(truth), axis=2)
+    d = cv2.distanceTransform((heart < .5).astype(np.uint8), cv2.DIST_L2, 5)
+    ring = (heart < .5) & (d >= 1) & (d <= 12)
+    assert de[ring].mean() < 3 and np.percentile(de[ring], 95) < 6                                 # no outline of the old heart around the place
+    assert de[heart > .5].mean() < 4                                                                # and no pink ghost inside it
+    far = d > 25
+    assert (out[far] == img[far]).all()                                                             # the rest of the picture is untouched
+
+
+def test_swap_verdict_for_a_new_shape_is_never_better_than_the_heal_it_leaves_free(tmp_path):
+    """1.9.17 judged a replacement only on the new shape: with --shape diamond it said 'ok' while the healed rest of the old element
+    beside the diamond was visibly wrong (the same picture with --shape none: 'uncertain'). A light joint runs under a wide purple
+    element; the small diamond covers only its middle, the joint is cut at the element's border."""
+    rng = np.random.default_rng(3)
+    rgb = (np.full((80, 110, 3), 110.0) + rng.normal(0, 2, (80, 110, 1))).clip(0, 255)
+    rgb[:, 24:27] = 190                                                                         # the joint, top to bottom, under the left end of the element
+    rgb[28:52, 18:92] = (150, 80, 200)
+    Image.fromarray(rgb.astype(np.uint8)).save(tmp_path / "j.png")
+    said_none = cli("swap", tmp_path / "j.png", tmp_path / "n.png", "--at", "55,40").stdout
+    said = cli("swap", tmp_path / "j.png", tmp_path / "d.png", "--at", "55,40", "--shape", "diamond", "--size", ".4").stdout
+    verdict = lambda text: text.strip().splitlines()[-1]
+    assert verdict(said_none).startswith("verdict: uncertain")
+    assert verdict(said).startswith("verdict: uncertain") and "outside the new shape" in verdict(said)

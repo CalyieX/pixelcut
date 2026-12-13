@@ -33,7 +33,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 
-__version__ = "1.9.17"
+__version__ = "1.9.18"
 PART_NAME = re.compile(r"part_(0|[1-9]\d*)\.png")                  # exactly the names split writes: no leading zeros
 LOSSLESS = (".png", ".tif", ".tiff")
 
@@ -1428,6 +1428,83 @@ def swap_score(rgb, out, region, occ, base):
     return 12 * residue + seam + 1.5 * max(0.0, lump - .12) + 1.2 * lost + 4 * reddish
 
 
+def swap_soft_rim(rgb, picked):
+    """The soft rim of the element: its antialiased or blurred edge and a light outline/glow drawn around it (sticker style). The colour
+    pick stops where the element's colour fades, so these pixels lie OUTSIDE it - left there, they stay as a faint outline of the old element
+    and are what the heal fills the hole from (a pink ghost). Measured, not guessed: the surface is predicted from further out (with hair
+    kept out of the sources), and per direction around the element every ring that still clearly differs from that prediction belongs to
+    the rim. A ring counts by its majority, so a strand that crosses it (a few pixels of the ring) is never taken along; dark, dull pixels
+    (hair) are left out in any case. The same idea as dilating the mask before inpainting (Inpaint-Anything `dilate_mask`, "to avoid
+    unmasked edge effect"), but the width is measured per direction instead of fixed. Returns the rim (bool, outside `picked`)."""
+    h, w = picked.shape
+    none = np.zeros_like(picked)
+    ys, xs = np.nonzero(picked)
+    if len(xs) < 4:
+        return none
+    size = max(xs.max() - xs.min() + 1, ys.max() - ys.min() + 1)
+    kmax = int(min(20, max(2, round(size * .2))))
+    d = cv2.distanceTransform((~picked).astype(np.uint8), cv2.DIST_L2, 5)
+    zone = d <= kmax + .5
+    f = rgb.astype(np.float32)
+    lum = f @ np.float32([.299, .587, .114])
+    sat = (f.max(2) - f.min(2)) / np.maximum(f.max(2), 1.0)
+    outer = (d > kmax + 1.5) & (d <= kmax + 8)
+    if outer.sum() < 20:
+        return none
+    hairy = (lum < min(110.0, .6 * float(np.median(lum[outer])))) & (sat < .55)        # hair, outlines: never rim, never a source for the surface
+    near_hair = hairy & (d <= kmax + 8)
+    pred = swap_heal(rgb, zone | near_hair, apply=zone)
+    lab_ = lambda a: cv2.cvtColor(np.clip(a, 0, 255).astype(np.uint8), cv2.COLOR_RGB2LAB).astype(np.float32)
+    dev = np.linalg.norm(lab_(f) - lab_(pred), axis=2)
+    cy, cx = ys.mean(), xs.mean()
+    yy, xx = np.mgrid[:h, :w]
+    nsec = 16
+    sec = (((np.arctan2(yy - cy, xx - cx) + np.pi) / (2 * np.pi) * nsec).astype(int)) % nsec
+    ringk = np.rint(d).astype(int)
+    hairy = cv2.dilate(hairy.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0                # with its soft edge: a strand's fringe is no rim either
+    clean = ~picked & ~hairy
+    base = f[picked].mean(0)
+    dd = base[None, None, :] - pred
+    t = ((f - pred) * dd).sum(2) / np.maximum((dd * dd).sum(2), 1.0)          # how much of the element's colour a pixel still holds
+    lighter = lab_(f)[..., 0] - lab_(pred)[..., 0]
+    soft_edge = False
+    for j in (2, 3):                                           # beyond the 1 px antialiasing: still the element's colour fading out, or a light glow?
+        m = clean & (ringk == j)
+        if m.sum() >= 8 and (float(np.median(t[m])) >= .08 or float(np.median(lighter[m])) >= 6):
+            soft_edge = True
+    if not soft_edge:
+        return none                                            # a crisp edge and no glow: no soft rim to take along, the heal stays as it was
+    last = clean & (ringk == kmax)
+    noise = float(np.median(dev[last])) if last.sum() >= 8 else 1.5          # what the prediction misses on plain surface (texture, noise)
+    lo = max(2.5, 1.5 * noise)
+    width = np.zeros(nsec, int)
+    busy = np.zeros(nsec, bool)
+    for s in range(nsec):
+        k, struct = 0, False
+        for j in range(1, kmax + 1):
+            m = (sec == s) & (ringk == j) & clean
+            if m.sum() < 2:                                    # only hair (or the picture's border) from here on
+                struct = k > 0
+                break
+            dv = float(np.median(dev[m]))
+            if (j == 1 and dv <= max(6.0, 2 * lo)) or dv <= lo:     # no edge at all, or the plain surface is reached
+                break
+            k = j                                              # still the edge, its glow, or the faint dip between them
+        width[s], busy[s] = k, struct or k == kmax             # never reaches plain surface: other structure lies there (hair, a fold)
+    width = np.array([sorted((width[s - 1], width[s], width[(s + 1) % nsec]))[1] for s in range(nsec)])   # one odd direction (a strand) does not count
+    busy = np.array([int(busy[s - 1]) + int(busy[s]) + int(busy[(s + 1) % nsec]) >= 2 for s in range(nsec)])
+    med = float(np.median(width))
+    width = np.minimum(width, int(max(med + 1, 2 * med)))      # a rim runs around the element: a few directions far wider than the rest are something else (a strand crossing)
+    if os.environ.get("PIXELCUT_DEBUG"): print("soft rim widths", width.tolist(), "busy", busy.astype(int).tolist(), "kmax", kmax)
+    # where other structure lies next to the element, only pixels that ARE a mix of the element and the surface belong to its rim
+    mix = (t > .04) & (np.linalg.norm(f - (pred + t[..., None] * dd), axis=2) < np.maximum(18.0, .3 * np.linalg.norm(dd, axis=2)))
+    reach = np.where(busy | (width < 2), width, np.minimum(width + 2, kmax + 2))[sec]     # a soft glow fades out below what the ring median sees: 2 px more, as a mask is dilated before inpainting
+    rim = ~picked & ~hairy & (d <= reach + .5) & (width[sec] >= 1) & (~busy[sec] | mix)
+    n, lab = cv2.connectedComponents((rim | picked).astype(np.uint8), connectivity=8)
+    rim &= np.isin(lab, np.unique(lab[picked]))
+    return rim
+
+
 def swap_rim(rgb, picked, region0, base):
     """The grow ring around the element should hold only its antialiased rim (a mix of element and surface), never neighbouring
     structure like the lit edge of hair. A ring pixel stays if its colour lies on the line between the element colour and the surface."""
@@ -1442,10 +1519,16 @@ def swap_rim(rgb, picked, region0, base):
     return picked | ok
 
 
-def swap_remove(rgb, picked, region0, base):
+def swap_remove(rgb, picked, region0, base, soft_rim=None):
     """Take the element out. The strand lying over it is found at several strengths; each result is scored by swap_score and the best
-    one is used - no per-picture tuning by the caller. Returns (out, region, occ, soft, strand, chosen level, score)."""
+    one is used - no per-picture tuning by the caller. `soft_rim` (swap_soft_rim): the element's measured soft edge and glow, healed with it.
+    Returns (out, region, occ, soft, strand, chosen level, score)."""
+    own = region0
+    if soft_rim is not None:
+        region0 = region0 | soft_rim
     rim = swap_rim(rgb, picked, region0, base)
+    if soft_rim is not None:
+        rim = rim | soft_rim
     f_ = rgb.astype(np.float32)
     sat_ = (f_.max(2) - f_.min(2)) / np.maximum(f_.max(2), 1.0)
     objlike = sat_ >= .6 * float(np.median(sat_[picked]))                                   # saturated like the element = its own darker part (shade), never a structure worth keeping
@@ -1456,7 +1539,7 @@ def swap_remove(rgb, picked, region0, base):
         occ = swap_occluders(rgb, picked, level)
         cov_a = cov_h = None                                   # the dark band across the element is the SHADOW of the strand, not hair: it goes with the shading
         cov = cov_a if cov_a is not None else np.zeros(picked.shape, np.float32)
-        region = region0 & ~occ
+        region = (own | (soft_rim & ~(cv2.dilate(occ.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0)) if soft_rim is not None else region0) & ~occ   # the rim next to a cover is the cover's own soft edge: it stays
         if not region.any():
             continue
         lum_ = rgb[..., 0] * .299 + rgb[..., 1] * .587 + rgb[..., 2] * .114
@@ -1582,7 +1665,7 @@ def swap_strand_line(occ, on, shape, ss=8, span=None):
     return full.T.copy() if swap_axes else full
 
 
-def swap_lines_cut(f, o, picked, occ=None):
+def swap_lines_cut(f, o, picked, occ=None, only=None):
     """Count the lines and edges (a joint between bricks, a vein, the rim of a petal) that run from the picture up to the removed element
     and do not go on inside the filled area. What lay under the element was never visible, so the only trace of it is outside: a line
     that crosses the band around the element towards it, and stops dead at its border, was cut off by the fill. A line running along the
@@ -1600,6 +1683,8 @@ def swap_lines_cut(f, o, picked, occ=None):
     cover = cv2.dilate((occ if occ is not None else np.zeros_like(picked)).astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
     band_o = (d_out > 2.5) & (d_out <= 8) & ~cover                 # outside, clear of the element's own soft edge
     band_i = picked & (d_in >= 1) & (d_in <= 5) & ~cover
+    if only is not None:                                          # judged only where the old element is freed (outside a new shape)
+        band_i &= only
     if band_o.sum() < 20 or band_i.sum() < 10:
         return 0
     hf, ho = hat(lum(f)), hat(lum(o))
@@ -1621,14 +1706,17 @@ def swap_lines_cut(f, o, picked, occ=None):
     return lost
 
 
-def swap_verdict(rgb, out, picked, base, occ=None, removed=True):
+def swap_verdict(rgb, out, picked, base, occ=None, removed=True, only=None):
     """An honest one-line judgement of a removal/replacement, measured on the result itself (not on the algorithm's own score):
     leftover element colour, a line that was in the picture and is gone, a patch of colour that does not belong to the surroundings
-    (a smear). Returns (word, [reasons]) with word 'ok' or 'uncertain' - the tool says when it is not sure instead of staying silent."""
+    (a smear). Returns (word, [reasons]) with word 'ok' or 'uncertain' - the tool says when it is not sure instead of staying silent.
+    `only` (bool mask): judge only there - for a replacement, the part of the old element the new shape does not cover."""
     f = rgb.astype(np.float32)
     o = out.astype(np.float32)
     zone = cv2.dilate(picked.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
     ring = (cv2.dilate(picked.astype(np.uint8), np.ones((15, 15), np.uint8)) > 0) & ~zone
+    if only is not None:
+        zone, ring = zone & only, ring & only
     if not zone.any() or ring.sum() < 8:
         return "uncertain", ["too little surrounding picture to judge"]
     lum = lambda im: im[..., 0] * .299 + im[..., 1] * .587 + im[..., 2] * .114
@@ -1654,7 +1742,7 @@ def swap_verdict(rgb, out, picked, base, occ=None, removed=True):
     if removed and float(np.percentile(de, 90)) > 14:
         reasons.append("a patch of colour that does not match its surroundings (smear)")
     if removed and occ is not None:                              # colour bleed: the cover (strand) inside the old element must look like the same strand outside it
-        ins, outs = occ & (picked | zone), occ & ~zone
+        ins, outs = occ & (picked | zone) & (only if only is not None else True), occ & ~zone
         if ins.sum() >= 4 and outs.sum() >= 4:
             ref = np.median(o[outs], axis=0)
             axis = base - ref
@@ -1663,7 +1751,7 @@ def swap_verdict(rgb, out, picked, base, occ=None, removed=True):
             if float(np.linalg.norm(axis)) > 60 and far > .25:
                 reasons.append("%.0f%% of the line inside the area has a different colour than outside it (old element's colour left on it)" % (far * 100))
     if removed:
-        cut = swap_lines_cut(f, o, picked, occ)
+        cut = swap_lines_cut(f, o, picked, occ, only)
         if cut:
             reasons.append("%d line%s or edge%s running into the area stop%s at its border (what lay under the element is not continued)" % ((cut,) + (("s", "s", "") if cut > 1 else ("", "", "s"))))
     if removed and keep.sum() >= 30:                              # texture: a fill that is much smoother (or rougher) than the picture around it is a patch, not a continuation
@@ -1951,17 +2039,23 @@ def cmd_swap(a):
     if a.grow:
         region = cv2.dilate(picked.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * a.grow + 1,) * 2)) > 0
     base_col = rgb[picked].astype(np.float32).mean(0)
-    out, region, occ, soft, strand, level, score, cov_a, cov_h = swap_remove(rgb, picked, region, base_col)   # tries several strand strengths and keeps the best
+    soft_rim = swap_soft_rim(rgb, picked)                     # the element's soft edge / glow outside the pick: healed too, or it stays as a ghost outline
+    shape_box = region.copy()                                  # the new shape takes the element's size (and --grow), not its glow
+    out, region, occ, soft, strand, level, score, cov_a, cov_h = swap_remove(rgb, picked, region, base_col, soft_rim)   # tries several strand strengths and keeps the best
     hair, hair_a, hair_c = swap_hair_layer(rgb, out, picked, region, base_col)
+    hair &= ~(soft_rim & region)                               # the element's own soft rim is no hair, even where it is dark and dull (a dark ground)
+    hair_a = hair_a * hair
     out = np.where(hair[:, :, None], rgb.astype(np.float32), out)   # the top layer (hair) is never changed
-    ys, xs = np.nonzero(region)
+    healed = out.copy()                                        # the removal alone: what is judged where the new shape does not cover the old element
+    region_el = region & shape_box if (region & shape_box).any() else region   # the element itself (with --grow), without its glow: what the new shape is measured on
+    ys, xs = np.nonzero(region_el)
     x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
     style = swap_style(rgb, picked)
-    surf = swap_surface(out, region, (x0, y0, x1, y1))         # analysis first: flat 2D picture or a surface with 3D shading?
+    surf = swap_surface(out, region_el, (x0, y0, x1, y1))         # analysis first: flat 2D picture or a surface with 3D shading?
     if a.cut:
         layer = np.zeros((h, w, 4), np.uint8)
         layer[:, :, :3] = rgb
-        layer[:, :, 3] = region.astype(np.uint8) * 255
+        layer[:, :, 3] = region_el.astype(np.uint8) * 255
         save_atomic(Image.fromarray(layer[y0:y1 + 1, x0:x1 + 1], "RGBA"), a.cut)
     note = ""
     cast_fit = swap_cast_fit(rgb, picked, occ)
@@ -1986,7 +2080,7 @@ def cmd_swap(a):
         shadow_px = picked & ~occ & (cast > .5)
     shade_core = picked & ~occ & ~shadow_px                    # the element's own shading, without the shadow the cover put on it
     if a.shape != "none":
-        meas = swap_measure(rgb, out, shade_core, region)
+        meas = swap_measure(rgb, out, shade_core, region_el)
         bw, bh = x1 - x0 + 1, y1 - y0 + 1
         shape_a = np.zeros((h, w), np.float32)
         if surf is None or a.flat_surface:
@@ -2065,6 +2159,12 @@ def cmd_swap(a):
     print("wrote %s (picked %d px at %s, tolerance %d%s)" % (a.output, int(picked.sum()), a.at, t, note))
     print("check: %d of %d pixels changed%s, the rest (%.2f%%) is identical to the original" % (int(changed.sum()), h * w, area, 100 * (1 - changed.mean())))
     word, why = swap_verdict(rgb, np.clip(out, 0, 255).round().astype(np.uint8), picked, base_col, occ, removed=(a.shape == "none"))
+    if a.shape != "none":                                      # a new shape is never better than the heal of what it leaves free: judged on the removal itself, outside the shape
+        free = ~(cv2.dilate((shape_a > .02).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
+        if (picked & free).sum() >= max(4, .03 * picked.sum()):
+            w2, why2 = swap_verdict(rgb, np.clip(healed, 0, 255).round().astype(np.uint8), picked, base_col, occ, removed=True, only=free)
+            if w2 != "ok":
+                word, why = "uncertain", why + ["outside the new shape: " + r for r in why2]
     print("verdict: " + ("ok" if word == "ok" else "uncertain - " + "; ".join(why) + (" (area%s)" % area.replace(" in a", ":"))))
     if a.strict and word != "ok":
         sys.exit(3)
