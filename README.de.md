@@ -1,29 +1,41 @@
-# K&K pixelcut
+# pixelcut
+
+**Bilder zerschneiden und bearbeiten, ohne die Pixel zu verändern, die du behältst. Füg die Teile zusammen und du bekommst das Original zurück, exakt.**
+
+![license](https://img.shields.io/badge/license-MIT-blue) ![python](https://img.shields.io/badge/python-3.9%2B-informational) ![PyPI](https://img.shields.io/pypi/v/pixelcut) ![tests](https://github.com/CalyieX/pixelcut/actions/workflows/ci.yml/badge.svg)
+
+*Du arbeitest mit 3D-Modellen? Schwesterwerkzeug: [meshcut](https://github.com/CalyieX/meshcut), dieselbe Idee für STL/OBJ/3MF.*
 
 [English](README.md) | **Deutsch**
 
-![license](https://img.shields.io/badge/license-MIT-blue) ![python](https://img.shields.io/badge/python-3.9%2B-informational) ![lossless](https://img.shields.io/badge/pixels-unchanged-brightgreen) ![tests](https://github.com/CalyieX/pixelcut/actions/workflows/ci.yml/badge.svg)
+![Abzeichen entfernt, Stern eingesetzt](examples/swap_showcase.png)
 
-[![Unterstützen auf Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/kkwonderland)
+**Sag deiner KI: „Tausche das Abzeichen gegen einen Stern.“** pixelcut führt den Befehl aus (`swap`), der Rest des Bildes bleibt, wie er war.
 
-**Ein Bild in Teile zerlegen, ohne ein einziges Pixel zu verändern.**
-*Cut a picture into parts without changing a single pixel.*
+## Schnellstart
 
-**Auf einen Blick**
+```bash
+pip install pixelcut
+pixelcut swap mascot.png star.png --at 300,342 --shape star --colour "#ffc83c" --strict
+pixelcut split mascot.png parts --gap 0 --edge 0
+pixelcut join parts rebuilt.png
+pixelcut compare mascot.png rebuilt.png
+```
 
-- **Exakt:** Teile über Weiß zusammengesetzt = das Original (höchstens 1/255 Abweichung, bei Fotos 0).
-- **Zacken statt Linie:** Keile um eine Mitte, freie Winkel, gerade Kante oder Zickzack.
-- **Echte Transparenz:** weißer Hintergrund wird sauber freigestellt, auch weiche Kanten.
-- **Trefferflächen:** `parts.json` mit Polygon pro Teil, fertig für Touch-Menüs.
+[`mascot.png`](examples/mascot.png) ist der Roboter von oben. `swap` endet mit `verdict: ok`; die letzte Zeile gibt `SSIM 1.0000   mean |diff| 0.000   max |diff| 0` aus.
+
+**[Im Browser ausprobieren, nichts wird hochgeladen: https://calyiex.github.io/pixelcut/](https://calyiex.github.io/pixelcut/)**
+
+## Warum pixelcut
+
+- **Verlustfrei:** `split --gap 0 --edge 0`, dann `join`: Ein deckendes Bild kommt mit 0 Abweichung zurück. Weiche oder halbtransparente Kanten kommen so zurück, wie sie über Weiß aussehen, auf 8 Bit gerundet (höchstens 0,5 von 255; `compare` zeigt 0). Die Transparenz selbst wird nicht wiederhergestellt.
+- **Flexible Schnitte:** Keile um eine Mitte mit freien Winkeln, gerader oder gezackter Kante; außerdem Raster, Streifen und beliebige Formen über eine Zuordnungskarte.
+- **Echte Transparenz (Color-to-Alpha):** Weißer Hintergrund wird sauber freigestellt, auch weiche Kanten.
+- **Trefferflächen:** `parts.json` enthält ein Polygon pro Teil, fertig für Touch-Menüs.
 - **Messbar:** `compare` zeigt SSIM und Pixelabweichung, auch für Ergebnisse anderer Werkzeuge.
-
-Gebaut von K&K AI. Entstanden bei einer Handy-App: Ein Comic-Bild sollte zum Menü werden (Blase in vier Teile, Zacken statt Linie, das Wort in der Mitte als Knopf), und es durfte **nicht anders aussehen als das Original**.
+- **Für KI-Assistenten:** `pixelcut tools` gibt jeden Befehl als Tool-Definition (JSON-Schema) aus, `pixelcut regions` nummeriert die Elemente eines Bildes, damit ein Assistent eines per Nummer wählen kann.
 
 ![Zerlegtes Zeichenbild](examples/split_preview.png)
-
-**Sag deiner KI: "Tausche das Herz gegen ein Karo."** pixelcut führt den Befehl aus (`swap`) und lässt Schattierung, Strähne und Schatten, wo sie waren:
-
-![Herz entfernt, Karo eingesetzt](examples/swap_showcase.png)
 
 ---
 
@@ -41,24 +53,13 @@ Legt man die Teile wieder zusammen, kommt das Original zurück, Pixel für Pixel
 
 Fertige Programme für Windows, Linux (x64 und ARM) und Mac (Apple Silicon und Intel) gibt es unter [Releases](https://github.com/CalyieX/pixelcut/releases/latest). Jedes Programm wurde vor dem Hochladen auf seinem eigenen System mit einem Rundlauftest geprüft.
 
-```bash
-# Linux / Mac: einmal ausführbar machen, dann starten
-chmod +x pixelcut-linux-x64        # bzw. pixelcut-macos-arm64
-./pixelcut-linux-x64 --help
-
-# Windows (PowerShell)
-.\pixelcut-windows-x64.exe --help
-```
-
-Mac: Beim ersten Start meldet macOS evtl. „nicht verifizierter Entwickler“. Dann in den Systemeinstellungen unter „Datenschutz & Sicherheit“ auf „Trotzdem öffnen“ klicken, oder `xattr -d com.apple.quarantine pixelcut-macos-arm64` ausführen. Die Programme sind nicht signiert.
-
 ---
 
 ## Im Browser (iPhone, iPad, Android, jeder Rechner)
 
-**[calyiex.github.io/pixelcut](https://calyiex.github.io/pixelcut/)** – dieselbe Engine läuft direkt im Browser (Pyodide/WebAssembly), nichts wird hochgeladen, nichts muss installiert werden. Bild auswählen, Winkel eintragen, Teile als ZIP speichern; zum Zusammensetzen alle Teile samt `parts.json` wieder auswählen. Auf iPhone/iPad in Safari ab iOS 16; beim ersten Öffnen werden ca. 40 MB geladen, danach liegt es im Cache. Nicht dabei: `trace`, `upscale`, `compare`, `key` (nur `split`, `join`, `alpha`).
+**[calyiex.github.io/pixelcut](https://calyiex.github.io/pixelcut/)** – dieselbe Engine läuft direkt im Browser (Pyodide/WebAssembly), nichts wird hochgeladen, nichts muss installiert werden. Bild auswählen, Winkel eintragen, Teile als ZIP speichern; zum Zusammensetzen alle Teile samt `parts.json` wieder auswählen. Nicht dabei: `trace`, `upscale`, `compare`, `key` (nur `split`, `join`, `alpha`).
 
-Bei jedem Commit prüft das CI die Seite in **WebKit (die Engine von Safari/iPhone), Chromium und Firefox**: Bild teilen, wieder zusammensetzen, Abweichung muss 0 sein. Das ist die Safari-Engine auf einem Mac-Rechner, kein echtes iPhone.
+Bei jedem Commit prüft das CI die Seite in **WebKit (die Engine von Safari/iPhone), Chromium und Firefox**: Bild teilen, wieder zusammensetzen, Abweichung muss 0 sein. Das ist die Safari-Engine unter Linux, kein echtes iPhone.
 
 ---
 
@@ -80,9 +81,9 @@ pip install -r requirements.txt     # numpy, opencv, Pillow, scikit-image, vtrac
 python pixelcut.py -h
 ```
 
-Alles ist in `requirements.txt` enthalten, auch `trace` (vtracer) und `compare` (SSIM). Für `upscale` lädt das Tool beim ersten Aufruf von selbst die offizielle Real-ESRGAN-Version (ca. 50 MB, einmalig nach `~/.cache/pixelcut`). Du musst nichts weiter einrichten. Läuft Real-ESRGAN auf dem Rechner nicht (ARM-Linux oder keine Vulkan-Grafikkarte), skaliert das Tool stattdessen mit Lanczos und sagt es dazu.
+Alles ist in `requirements.txt` enthalten, auch `trace` (vtracer) und `compare` (SSIM). Für `upscale` lädt das Tool beim ersten Aufruf von selbst die offizielle Real-ESRGAN-Version (einmalig nach `~/.cache/pixelcut`). Du musst nichts weiter einrichten. Läuft Real-ESRGAN auf dem Rechner nicht (ARM-Linux oder keine Vulkan-Grafikkarte), skaliert das Tool stattdessen mit Lanczos und sagt es dazu.
 
-Getestet bei jedem Commit auf GitHub Actions: Windows, Linux (x64 und ARM) und macOS (Apple Silicon und Intel), jeweils mit Python 3.9, 3.12 und 3.13. Das Badge oben zeigt den aktuellen Stand. Nur `upscale` mit Real-ESRGAN braucht eine Vulkan-fähige Grafikkarte und x86-64; sonst skaliert das Tool mit Lanczos und sagt das dazu.
+Getestet bei jedem Commit auf GitHub Actions: Windows, Linux (x64 und ARM) und macOS (Apple Silicon und Intel), mit Python 3.9, 3.12 und 3.13 (Apple Silicon: 3.12 und 3.13). Das Badge oben zeigt den aktuellen Stand. Nur `upscale` mit Real-ESRGAN braucht eine Vulkan-fähige Grafikkarte und x86-64; sonst skaliert das Tool mit Lanczos und sagt das dazu.
 
 ---
 
@@ -100,7 +101,7 @@ Funktionen: `alpha`, `split`, `labels`, `join`, `key`, `compare`, `trace`, `upsc
 
 **Zwei Läufe im selben Ordner:** `split` und `key` legen eine versteckte Sperrdatei `.pixelcut_lock` in den Ausgabeordner. Ein zweiter Lauf im selben Ordner bricht mit einer klaren Meldung ab, statt die Ergebnisse des ersten zu zerstören; `join` bricht ebenfalls mit der Bitte ab, es später noch einmal zu versuchen, solange dort geschrieben wird (und liefert nie ein Mischbild aus altem und neuem Satz). Die Datei darf bleiben, sie hält nichts fest, wenn kein Lauf aktiv ist. Wo das Dateisystem keine Sperren kann (manche Netzlaufwerke), fasst pixelcut fremde Sicherungsordner nicht an und sagt es. Nach einem harten Abbruch (Stromausfall, Prozess beendet) räumt der nächste Lauf eine halb fertige Ersetzung von selbst auf; Reste von Arbeitsordnern (`.pixelcut_xxxx`) kann man gefahrlos von Hand löschen, wenn gerade kein Lauf aktiv ist.
 
-## Was pixelcut kann
+## Befehle
 
 ### 1. `alpha`: weißen Hintergrund transparent machen, exakt
 
@@ -134,16 +135,18 @@ Ausgabe: `part_0.png … part_N.png` (RGBA, gleiche Größe wie das Original, nu
 python pixelcut.py join out nachbau.png
 ```
 
+Das `split`-Beispiel oben nutzt den Standard-Spalt, deshalb weicht dieser Nachbau gewollt ab (auf der Demo: SSIM 0,9642).
+
 Legt alle `part_*.png` über Weiß aufeinander. Das ist der exakte "Nachbau". Mit `--gap 0 --edge 0` geschnitten, ergibt das Ergebnis das Original.
 
 ### 4. `compare`: messen statt glauben
 
 ```bash
 python pixelcut.py compare original.png nachbau.png
-# SSIM 1.0000   mean |diff| 0.000   max |diff| 0
+# SSIM 1.0000   mean |diff| 0.000   max |diff| 0   (Teile mit --gap 0 --edge 0 geschnitten)
 ```
 
-Ähnlichkeit (SSIM, 1,0 = identisch), mittlere und größte Pixelabweichung. Nutzbar für jedes Bildpaar, auch für Ergebnisse anderer Werkzeuge. Speicherbedarf: etwa 55 Byte je Pixel, bei 99 MP also über 5 GB freier Arbeitsspeicher; bei weniger meldet `compare` das klar, ohne etwas zu verändern. Zum Vergleich: `split` braucht bei 99 MP rund 3,7 GB, `join` rund 5,2 GB (gemessen).
+Ähnlichkeit (SSIM, 1,0 = identisch), mittlere und größte Pixelabweichung. Nutzbar für jedes Bildpaar, auch für Ergebnisse anderer Werkzeuge.
 
 ### 5. `key`: ein Element herausheben, verkleinern, in die Mitte setzen
 
@@ -158,14 +161,12 @@ Voraussetzung: Der Rand der Box (`--box`) liegt auf **einfarbiger Fläche**, son
 
 ```bash
 python pixelcut.py trace bild.png bild.svg --render bild_trace.png    # vtracer
-python pixelcut.py upscale bild.png gross.png    # holt Real-ESRGAN beim ersten Mal selbst
+python pixelcut.py upscale bild.png gross.png --no-ai    # Lanczos; ohne --no-ai rechnet Real-ESRGAN
 ```
-
-Grenzen von `upscale`: Eingabe höchstens 150 MP, Ergebnis höchstens 600 MP, `--scale` 1 bis 8. Die KI rechnet immer in 4-facher Größe und wird danach auf den gewünschten Faktor gebracht; bei anderen Faktoren als 4 liegt das 4-fache Zwischenbild einmal im Speicher (etwa 0,11 GB je Megapixel Eingabe, bei TIF/BMP als Ziel bis 0,17 GB; ein 12-MP-Foto braucht rund 1,3 bis 2 GB). Wird es zu groß, nimmt das Tool Lanczos und sagt es. `join` arbeitet nur mit 8-Bit-Teilen, wie `split` sie schreibt. Bei Bildern mit Transparenz füllt `upscale` vor der KI die Farbe unter komplett durchsichtigen Pixeln mit der Farbe der Nachbarn (der Alpha-Kanal bleibt unverändert), sonst zieht die KI Schwarz in den Rand und es entsteht ein dunkler Ring.
 
 Zwei Fremdverfahren, damit man selbst messen kann, wie weit sie vom Original abweichen. Beide **ändern Pixel** und sind nicht mehr exakt.
 
----
+Grenzen von `upscale`: `--scale` 1 bis 8. `join` arbeitet nur mit 8-Bit-Teilen, wie `split` sie schreibt. Bei Bildern mit Transparenz füllt `upscale` vor der KI die Farbe unter komplett durchsichtigen Pixeln mit der Farbe der Nachbarn (der Alpha-Kanal bleibt unverändert), sonst zieht die KI Schwarz in den Rand und es entsteht ein dunkler Ring.
 
 ### 7. `batch`: einen Befehl über einen ganzen Ordner
 
@@ -176,7 +177,47 @@ python pixelcut.py batch split  fotos/ teile/ --grid 4x3 --opaque
 python pixelcut.py batch --recursive --overwrite trace logos/ svg/
 ```
 
-`batch` führt `alpha`, `labels`, `trace`, `upscale`, `split` oder `key` für jedes Bild eines Ordners aus. Alles hinter dem Ordnernamen sind die Optionen des Befehls. Jedes Bild läuft für sich: Eine kaputte Datei stoppt die anderen nicht, sie wird am Ende mit Namen gemeldet (Exit-Code 1). Bestehende Ausgaben werden **nicht** ersetzt, sondern übersprungen, außer mit `--overwrite`. `--recursive` nimmt auch Unterordner mit und behält die Ordnerstruktur. `split` und `key` legen pro Bild einen Unterordner an (`teile/foto1/part_0.png …`). Gleiche Ausgabenamen (`a.png` und `a.jpg`) werden als Fehler gemeldet statt still überschrieben. Aus Python: `pixelcut.batch("upscale", "fotos", "gross", scale=2, no_ai=True)`. Die Batch-Optionen `--recursive` und `--overwrite` stehen **vor** dem Befehlsnamen. Versteckte Dateien und Ordner (Name beginnt mit `.`) sowie Ordner, die Links oder Junctions sind, werden übersprungen. Ein halbfertiger Ausgabeordner (zum Beispiel nach Strg+C bei `split`) gilt nicht als fertig und wird beim nächsten Lauf neu gemacht. Hinweise der einzelnen Läufe (etwa der Wechsel auf Lanczos bei `upscale`) stehen unter dem Bild. `--render` ist bei `batch trace` nicht erlaubt, weil jedes Bild dieselbe Datei überschreiben würde.
+`batch` führt `alpha`, `labels`, `trace`, `upscale`, `split` oder `key` für jedes Bild eines Ordners aus. Alles hinter den Ordnernamen sind die Optionen des Befehls.
+
+- Jedes Bild läuft für sich: Eine kaputte Datei stoppt die anderen nicht, sie wird am Ende mit Namen gemeldet (Exit-Code 1).
+- Bestehende Ausgaben werden **nicht** ersetzt, sondern übersprungen, außer mit `--overwrite`. `--recursive` nimmt auch Unterordner mit und behält die Ordnerstruktur. Die Batch-Optionen `--recursive` und `--overwrite` stehen **vor** dem Befehlsnamen.
+- `split` und `key` legen pro Bild einen Unterordner an (`teile/foto1/part_0.png …`).
+- Gleiche Ausgabenamen (`a.png` und `a.jpg`) werden als Fehler gemeldet statt still überschrieben.
+- Versteckte Dateien und Ordner (Name beginnt mit `.`) sowie Ordner, die Links oder Junctions sind, werden übersprungen.
+- Ein halbfertiger Ausgabeordner (zum Beispiel nach Strg+C bei `split`) gilt nicht als fertig und wird beim nächsten Lauf neu gemacht.
+- Hinweise der einzelnen Läufe (etwa der Wechsel auf Lanczos bei `upscale`) stehen unter dem Bild.
+- `--render` ist bei `batch trace` nicht erlaubt, weil jedes Bild dieselbe Datei überschreiben würde.
+
+Aus Python: `pixelcut.batch("upscale", "fotos", "gross", scale=2, no_ai=True)`.
+
+### 8. `swap`: ein Element herausnehmen oder durch eine Form ersetzen, mit Schatten
+
+```bash
+python pixelcut.py swap mascot.png ohne.png  --at 300,342                    # Element weg, Stelle geheilt
+python pixelcut.py swap mascot.png karo.png  --at 300,342 --shape diamond    # neue Form mit automatischem Schatten
+python pixelcut.py swap mascot.png stern.png --at 300,342 --shape star --colour "#ffc83c" --cut badge.png
+```
+
+Ein Punkt auf dem Element reicht (`--at x,y`): pixelcut nimmt die zusammenhängende Fläche dieser Farbe (`--tolerance`, `--grow` für den weichen Rand), heilt die Stelle aus der Umgebung und setzt auf Wunsch eine neue Form (`diamond`, `square`, `circle`, `heart`, `star`) dorthin.
+
+- **Schatten:** Den rechnet pixelcut selbst aus der Form: ein enger Kontaktschatten plus ein weicher, Licht von links oben, multiplikativ, damit der Untergrund seine Farbe und Struktur behält (`--shadow 0` schaltet ihn ab).
+- **Mehrere Punkte** (`x,y;x,y`) nehmen mehrere Flächen auf, zum Beispiel einen dunkleren Teil über Haar (Ergebnis prüfen: ein zweiter Punkt kann viel mehr erfassen als gemeint).
+- **Erst die Analyse:** Vor jeder Änderung analysiert pixelcut das Bild und sagt es in der Zeile `analysis:`: flaches 2D oder 3D-Fläche mit Schattierung, und die Tiefenebenen, also was vor dem Element liegt.
+- **Gewölbte Flächen:** Sitzt das Element auf einer gewölbten Fläche (Wange, Kugel, Falte), erkennt pixelcut das bei jedem Aufruf selbst, ohne Hinweis: aus der Helligkeit der Umgebung misst es Neigung und Wölbung und biegt die neue Form entsprechend (Stauchung zur abgewandten Seite, Randverzerrung). Auf ebener Fläche bleibt die Form flach. Die Ausgabe nennt das Ergebnis (`surface: flat` oder `surface: curved ...`); `--flat-surface` schaltet es ab.
+- `--cut datei.png` speichert das entfernte Element mit den Original-Pixeln.
+
+Grenzen: Die Heilung füllt aus der Umgebung (glatt, kein Neuzeichnen von Mustern). Deckt das Element etwas Wichtiges ab, ist das Darunterliegende unbekannt und wird nur geschätzt.
+
+**Ein Satz Absicht statt Zahlen:** `pixelcut regions bild.png ordner` nummeriert die Elemente, danach genügt `pixelcut swap bild.png ohne.png --region 3 --regions-dir ordner`, ohne Koordinaten und ohne Toleranz (die findet pixelcut selbst). Die letzte Ausgabezeile ist das ehrliche Urteil, `verdict: ok` oder `verdict: uncertain - <Grund>`; mit `--strict` endet der Aufruf bei "uncertain" mit Exit-Code 3, damit ein Skript oder eine KI es merkt.
+
+**Wo die Grenzen liegen (gemessen, `bench/`):**
+- Synthetische Fälle (`bench/swap_bench.py`): 97 von 108 innerhalb der Schwellen.
+- Echte Fotos (blinde Mengen, vorab festgelegt in `bench/BLIND_URTEIL.md`): nur 15 bis 23 von 96 Fällen innerhalb der Schwellen. Die Füllung ist dort meist brauchbar, aber nicht pixelgenau; bis zu 5 von 96 Fehlern bleiben verschwiegen.
+- Seit 1.9.17 erkennt `swap` Fotos an fehlenden exakt einfarbigen Flächen (vorher galt fast jedes Foto als Zeichnung) und legt nach dem Entfernen den Schatten einer Strähne nur noch dann auf den Untergrund, wenn das Bild ihn dort neben der Strähne zeigt.
+- Seit 1.9.16 meldet das Urteil auch, wenn eine Linie oder Kante (Fuge, Ader, Blütenrand), die unter dem Element durchlief, nach der Heilung am Rand abbricht. Was das Urteil weiter nicht erkennt: eine Strähne, die im dunklen Grund ihre Form verliert, und kleine Farbabweichungen in feiner Struktur (Fell, Kies, Netzhaut).
+- Deckt das Element große, wichtige Teile ab, wird das Darunterliegende erfunden. Das Urteil sagt dann `uncertain`, es kann es aber nicht reparieren.
+
+---
 
 ## Was pixelcut NICHT kann
 
@@ -196,35 +237,17 @@ Bitte vorher lesen, das spart Zeit.
 
 ---
 
-### 8. `swap`: ein Element herausnehmen oder durch eine Form ersetzen, mit Schatten
-
-```bash
-python pixelcut.py swap bild.png ohne.png  --at 196,154                    # Element weg, Stelle geheilt
-python pixelcut.py swap bild.png karo.png  --at 196,154 --shape diamond    # neue Form mit automatischem Schatten
-python pixelcut.py swap bild.png karo.png  --at "196,154;204,154" --shape star --colour "#ffcc00" --cut herz.png
-```
-
-Ein Punkt auf dem Element reicht (`--at x,y`): pixelcut nimmt die zusammenhängende Fläche dieser Farbe (`--tolerance`, `--grow` für den weichen Rand), heilt die Stelle aus der Umgebung und setzt auf Wunsch eine neue Form (`diamond`, `square`, `circle`, `heart`, `star`) dorthin. Den Schatten rechnet pixelcut selbst aus der Form: ein enger Kontaktschatten plus ein weicher, Licht von links oben, multiplikativ, damit der Untergrund seine Farbe und Struktur behält (`--shadow 0` schaltet ihn ab). Mehrere Punkte (`x,y;x,y`) nehmen mehrere Flächen auf, zum Beispiel einen dunkleren Teil über Haar. Vor jeder Änderung analysiert pixelcut das Bild und sagt es in der Zeile `analysis:`: flaches 2D oder 3D-Fläche mit Schattierung, und die Tiefenebenen, also was vor dem Element liegt (ein Haarstrang über dem Herz bleibt vorne, beim Entfernen wie beim Einsetzen). Sitzt das Element auf einer gewölbten Fläche (Wange, Kugel, Falte), erkennt pixelcut das bei jedem Aufruf selbst, ohne Hinweis: aus der Helligkeit der Umgebung misst es Neigung und Wölbung und biegt die neue Form entsprechend (Stauchung zur abgewandten Seite, Randverzerrung). Auf ebener Fläche bleibt die Form flach. Die Ausgabe nennt das Ergebnis (`surface: flat` oder `surface: curved ...`); `--flat-surface` schaltet es ab. `--cut datei.png` speichert das entfernte Element mit den Original-Pixeln.
-Grenzen: Die Heilung füllt aus der Umgebung (glatt, kein Neuzeichnen von Mustern). Deckt das Element etwas Wichtiges ab, ist das Darunterliegende unbekannt und wird nur geschätzt.
-
-**Ein Satz Absicht statt Zahlen:** `pixelcut regions bild.png ordner` nummeriert die Elemente, danach genügt `pixelcut swap bild.png ohne.png --region 3 --regions-dir ordner`, ohne Koordinaten und ohne Toleranz (die findet pixelcut selbst). Die letzte Ausgabezeile ist das ehrliche Urteil, `verdict: ok` oder `verdict: uncertain - <Grund>`; mit `--strict` endet der Aufruf bei "uncertain" mit Exit-Code 3, damit ein Skript oder eine KI es merkt.
-
-**Wo die Grenzen liegen (gemessen, `bench/`):**
-- Synthetische Fälle (Form + Strähne auf Verlauf, Zeichnung, Foto-Imitat): 51 von 72 innerhalb der strengen Schwellen (95-%-Intervall 0,59-0,80). Das ist nicht mehr als "gut mit Luft nach oben".
-- Echte Fotos (12 Fotos aus scikit-image/scikit-learn, u. a. Gras, Kies, Kaffee, Ziegel; blinde Menge, vorab festgelegt in `bench/BLIND_URTEIL.md`): nur 23 von 96 Fällen innerhalb der Schwellen (95-%-Intervall 0,17-0,33). Die Füllung ist dort meist brauchbar, aber nicht pixelgenau; pixelcut meldet es in 91 von 96 Fällen ehrlich (0,88-0,98), 5 Fehler bleiben verschwiegen (1.9.15: 10).
-- Seit 1.9.17 erkennt `swap` Fotos an fehlenden exakt einfarbigen Flächen (vorher galt fast jedes Foto als Zeichnung) und legt nach dem Entfernen den Schatten einer Strähne nur noch dann auf den Untergrund, wenn das Bild ihn dort neben der Strähne zeigt.
-- Seit 1.9.16 meldet das Urteil auch, wenn eine Linie oder Kante (Fuge, Ader, Blütenrand), die unter dem Element durchlief, nach der Heilung am Rand abbricht. Was das Urteil weiter nicht erkennt: eine Strähne, die im dunklen Grund ihre Form verliert, und kleine Farbabweichungen in feiner Struktur (Fell, Kies, Netzhaut).
-- Deckt das Element große, wichtige Teile ab, wird das Darunterliegende erfunden. Das Urteil sagt dann `uncertain`, es kann es aber nicht reparieren.
-
 ## Leitidee
 
 pixelcut ist ein KI-Werkzeug mit Harness, kein Bildeditor zum Selberklicken. Niemand soll stundenlang in Photoshop-Manier Ränder retuschieren und Schattierung nachbauen: Der Assistent nennt das Ziel, pixelcut misst am Original, entscheidet selbst und liefert ein Ergebnis, bei dem man keinen Unterschied merkt. Jede neue Funktion folgt dem: ein Befehl pro Aufgabe, gute Voreinstellungen statt Parameterlisten, eine Prüfzeile zum Schluss.
+
+Gebaut von K&K AI. Entstanden bei einer Handy-App: Ein Comic-Bild sollte zum Menü werden (Blase in vier Teile, Zacken statt Linie, das Wort in der Mitte als Knopf), und es durfte **nicht anders aussehen als das Original**.
 
 ## Mit KI-Assistenten bedienen
 
 pixelcut ist dafür gebaut, dass ein KI-Assistent (Claude, ChatGPT, Codex und andere) es steuert: ein Befehl pro Aufgabe, klare Fehlerzeilen, Ergebnisse als Dateien. Sag zum Beispiel:
 
-> „Nimm das Herz auf der Wange aus dem Bild und setz ein Karo mit Schatten hin.“
+> „Nimm dem Roboter das Abzeichen ab und setz einen Stern mit Schatten hin.“
 > „Schneide das Foto in sechs Zickzack-Keile und füge sie wieder zusammen, dann prüfe, dass es identisch ist.“
 > „Mach aus allen Bildern in diesem Ordner transparente PNGs.“
 
@@ -247,21 +270,15 @@ Foto (Katze, CC0, 451 × 300): jeweils nachgebaut und mit `compare` gegen das Or
 | Weg | SSIM | Mittlere Abweichung | Maximale Abweichung |
 |---|---|---|---|
 | **pixelcut** (`split` + `join`) | **1.0000** | **0.000** | **0** |
-| Bicubic 4x hoch und wieder runter | 0.9956 | 0.661 | 15 |
-| Real-ESRGAN 4x hoch und wieder runter | 0.9513 | 3.438 | 93 |
+| Bicubic 4x hoch, Flächenmittel runter (OpenCV) | 0.9956 | 0.661 | 15 |
 | vtracer (als Vektor neu gezeichnet) | 0.8686 | 5.263 | 151 |
-
-![Vergleich](examples/photo_compare.png)
-
-Ausschnitt 3x vergrößert. Nur pixelcut ist vom Original nicht zu unterscheiden.
 
 ### Zeichnung (Comic-Bild)
 
 | Verfahren | SSIM |
 |---|---|
 | [vtracer](https://github.com/visioncortex/vtracer) (Nachzeichnen, Standardwerte des Tools) | 0,96 |
-| Farbquantisierung + Konturen ([image-to-svg](https://github.com/oaustegard/claude-skills)) | 0,78 |
-| **pixelcut** (Original-Pixel) | ≈ 1,00 mit `--gap 0 --edge 0` (höchstens 0,5 von 255 bei der Zeichnung, 0,00 beim Foto) |
+| **pixelcut** (Original-Pixel) | 1,0000 mit `--gap 0 --edge 0` (`compare`: max 0) |
 
 ---
 
@@ -284,7 +301,7 @@ pip install -e ".[test]"
 pytest -q
 ```
 
-243 Tests. Sie prüfen die gespeicherten Dateien: Rundlauf split + join ist exakt (Zeichnung, Foto, gerade und Zickzack), die Teile überlappen nicht, Polygone, Winkel, Mitte, Größe und dickster Punkt stimmen mit den Teilen überein, `compare`, `key` und `alpha` rechnen richtig, `join` verweigert fehlende oder falsch große Teile, `split` fasst fremde Dateien nicht an, und schlechte Eingaben ergeben eine klare Fehlerzeile. Eingebaute Fehler (Mutationen) werden gefangen.
+Sie prüfen die gespeicherten Dateien: Rundlauf split + join ist exakt (Zeichnung, Foto, gerade und Zickzack), die Teile überlappen nicht, Polygone, Winkel, Mitte, Größe und dickster Punkt stimmen mit den Teilen überein, `compare`, `key` und `alpha` rechnen richtig, `join` verweigert fehlende oder falsch große Teile, `split` fasst fremde Dateien nicht an, und schlechte Eingaben ergeben eine klare Fehlerzeile.
 
 ---
 
@@ -300,10 +317,12 @@ pytest -q
 
 ## Lizenz
 
-MIT. Das Foto stammt aus `skimage.data` (CC0). Die Demo-Grafik ist selbst erzeugt (`make_demo.py`).
+MIT. Das Foto stammt aus `skimage.data` (CC0). Die Demo-Grafiken sind selbst erzeugt: der Comic-Stern (`make_demo.py`) und der Roboter im Titelbild und in den `swap`-Beispielen (`make_swap_demo.py`).
 
 Mit Claude Code von K&K AI gebaut.
 
 ---
 
-Gefällt dir pixelcut? Ein Kaffee hilft, es weiterzubauen: [ko-fi.com/kkwonderland](https://ko-fi.com/kkwonderland)
+Gefällt dir pixelcut? Ein Kaffee hilft, es weiterzubauen.
+
+[![Unterstützen auf Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/kkwonderland)
